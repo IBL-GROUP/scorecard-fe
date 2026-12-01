@@ -37,3 +37,15 @@ src/
 
 `Dockerfile` builds the app (the `VITE_*` values are build args) and serves
 `dist/` with nginx on port 3004 (`nginx.conf`).
+
+## Deployment (sandbox)
+
+Every push to `sandbox` runs [`.github/workflows/deploy-sandbox.yml`](.github/workflows/deploy-sandbox.yml):
+CI (type check and build), then an nginx image pushed to `ghcr.io/ibl-group/scorecard-fe`,
+then a restart of `searle-scorecard-fe` in `~/iblops-scorecard/fe` on the sandbox server
+(`127.0.0.1:3004`, behind the host nginx at `https://dev.onethunder.iblgrp.com/scorecard-dashboard/`).
+It can also be started from the Actions tab.
+
+The URLs are baked in at build time from the repository variables `VITE_API_BASE_URL`,
+`VITE_AUTH_PORTAL_URL` and `VITE_AUTH_API_URL`. To change one, edit the variable and rerun
+the workflow. Roll back with the commands in [`deploy/docker-compose.sandbox.yml`](deploy/docker-compose.sandbox.yml).

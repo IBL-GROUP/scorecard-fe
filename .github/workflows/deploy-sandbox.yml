@@ -1,0 +1,198 @@
+# Deploy the sandbox branch: run the CI gate, build the nginx image with the sandbox
+# URLs baked in, push it to GitHub Container Registry and restart the container on
+# the sandbox server.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   DEPLOY_PASSWORD   password of the `deploy` user on the server (required)
+#   SSH_KNOWN_HOSTS   output of `ssh-keyscan 208.110.83.26` (recommended; pins the server key)
+# Repository variables:
+#   VITE_API_BASE_URL, VITE_AUTH_PORTAL_URL, VITE_AUTH_API_URL   build-time URLs (required)
+#   DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_PATH, PUBLIC_URL (optional overrides)
+name: Deploy sandbox
+
+on:
+  push:
+    branches: [sandbox]
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+# Never run two deployments at once; a newer push waits for the running one.
+concurrency:
+  group: deploy-sandbox
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: CI
+    if: github.ref == 'refs/heads/sandbox'
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    name: Build and push image
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check build-time URLs
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_AUTH_PORTAL_URL: ${{ vars.VITE_AUTH_PORTAL_URL }}
+          VITE_AUTH_API_URL: ${{ vars.VITE_AUTH_API_URL }}
+        run: |
+          # All three are inlined into the bundle; an empty one would silently fall back to
+          # the Dockerfile default.
+          for key in VITE_API_BASE_URL VITE_AUTH_PORTAL_URL VITE_AUTH_API_URL; do
+            if [ -z "${!key}" ]; then echo "::error::Repository variable $key must be set."; exit 1; fi
+            echo "$key=${!key}"
+          done
+
+      - name: Image name
+        id: name
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"   # registry names must be lowercase
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "image=$repo:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: production
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}
+            ${{ steps.name.outputs.repo }}:sandbox
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
+            VITE_AUTH_PORTAL_URL=${{ vars.VITE_AUTH_PORTAL_URL }}
+            VITE_AUTH_API_URL=${{ vars.VITE_AUTH_API_URL }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to sandbox server
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: sandbox
+      url: ${{ vars.PUBLIC_URL || 'https://dev.onethunder.iblgrp.com/scorecard-dashboard/' }}
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '208.110.83.26' }}
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'deploy' }}
+      # Relative to the deploy user's home.
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || 'iblops-scorecard/fe' }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL || 'https://dev.onethunder.iblgrp.com/scorecard-dashboard/' }}
+      CONTAINER: searle-scorecard-fe
+      PROJECT: scorecard-fe
+      APP_PORT: '3004'
+      IMAGE: ${{ needs.image.outputs.image }}
+      # Server login password, read by sshpass (-e). GitHub masks it in logs.
+      SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy
+
+      - name: Configure SSH (password login)
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSHPASS" ]; then
+            echo "::error::Secret DEPLOY_PASSWORD must be set (see the header of this workflow)."
+            exit 1
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+          install -m 700 -d ~/.ssh
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::SSH_KNOWN_HOSTS is not set; trusting the server key seen on this run."
+            ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            Port $DEPLOY_PORT
+            User $DEPLOY_USER
+            PreferredAuthentications password,keyboard-interactive
+            PubkeyAuthentication no
+            StrictHostKeyChecking yes
+          EOF
+          sshpass -e ssh deploy-target "docker version --format 'Connected; Docker {{.Server.Version}}'"
+
+      - name: Copy compose file
+        run: |
+          sshpass -e ssh deploy-target "mkdir -p '$DEPLOY_PATH'"
+          sshpass -e scp deploy/docker-compose.sandbox.yml "deploy-target:$DEPLOY_PATH/docker-compose.deploy.yml"
+          printf 'IMAGE=%s\n' "$IMAGE" | sshpass -e ssh deploy-target "cat > '$DEPLOY_PATH/deploy.env'"
+
+      - name: Pull and start container
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The workflow token is valid only while this job runs; the server logs out again after pulling.
+          printf '%s' "$GHCR_TOKEN" | sshpass -e ssh deploy-target "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          sshpass -e ssh deploy-target bash -s -- "$DEPLOY_PATH" "$CONTAINER" "$APP_PORT" "$PROJECT" <<'EOF'
+          set -euo pipefail
+          cd "$1"
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          compose() { docker compose -f docker-compose.deploy.yml --env-file deploy.env "$@"; }
+          compose pull
+          # The hand-run deployment may have started the container under another compose
+          # project, or another container may hold the port. Remove those so this one can start.
+          project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$2" 2>/dev/null || true)"
+          if [ -n "$project" ] && [ "$project" != "$4" ]; then
+            echo "Removing $2 from compose project '$project'"
+            docker rm -f "$2"
+          fi
+          for id in $(docker ps -q --filter "publish=$3"); do
+            name="$(docker inspect -f '{{.Name}}' "$id")"
+            if [ "$name" != "/$2" ]; then
+              echo "Removing $name, which holds port $3"
+              docker rm -f "$id"
+            fi
+          done
+          compose up -d --remove-orphans
+          # Clean-up only: never fail the deploy over it.
+          docker image prune -f >/dev/null 2>&1 || true
+          EOF
+
+      - name: Wait until healthy
+        run: |
+          # The image has no HEALTHCHECK; ask nginx's /health from inside the container.
+          sshpass -e ssh deploy-target bash -s -- "$CONTAINER" "$APP_PORT" <<'EOF'
+          for i in $(seq 1 20); do
+            if docker exec "$1" wget -qO- "http://127.0.0.1:$2/health" 2>/dev/null; then exit 0; fi
+            echo "Waiting for $1..."
+            sleep 3
+          done
+          docker logs --tail 80 "$1" || true
+          exit 1
+          EOF
+
+      - name: Check public address
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -m 20 "$PUBLIC_URL" -o /dev/null -w "$PUBLIC_URL -> %{http_code}\n"

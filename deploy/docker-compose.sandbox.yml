@@ -1,0 +1,22 @@
+# Sandbox server compose file. The Deploy sandbox workflow copies it to
+# ~/iblops-scorecard/fe/docker-compose.deploy.yml on the server and runs it with
+# deploy.env, which holds IMAGE (the GHCR tag that was just built).
+#
+# Manual restart or rollback on the server:
+#   cd ~/iblops-scorecard/fe
+#   docker compose -f docker-compose.deploy.yml --env-file deploy.env up -d
+#   # roll back: set IMAGE in deploy.env to an older ghcr.io/ibl-group/scorecard-fe:<sha>
+#
+# The API and auth URLs are baked into the image at build time, so nothing is
+# configured here at run time.
+name: scorecard-fe
+
+services:
+  app:
+    image: ${IMAGE:?IMAGE must be set in deploy.env}
+    container_name: searle-scorecard-fe
+    restart: unless-stopped
+    # Host nginx (HTTPS) is the only public entry; bind localhost so the port is
+    # not reachable from the network.
+    ports:
+      - "127.0.0.1:3004:3004"

@@ -1,0 +1,37 @@
+name: CI
+
+# Quality gate for every PR and push; also reused by deploy-sandbox.yml.
+# There is no test suite yet: `npm run build` (tsc + vite build) is the type check.
+
+on:
+  pull_request:
+  push:
+    branches: [main, sandbox, prod]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Type check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same major version as the image's build stage (Dockerfile: node:20-alpine).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Placeholder URLs: the build only needs them to be set (they are inlined, not contacted).
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://example.invalid/api
+          VITE_AUTH_PORTAL_URL: https://example.invalid/
+          VITE_AUTH_API_URL: https://example.invalid/api
