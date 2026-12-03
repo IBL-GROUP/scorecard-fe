@@ -1,6 +1,7 @@
 // Ported from Sales Pulse 2.0 (dsr-fe src/components/branch-highlights/BranchHighlights.tsx), 19 Nov 2026:
 // HighlightCard unchanged, and the five-across grid (with its loading state) the highlight strips use.
-import { Box, Grid, Skeleton, Text } from '@chakra-ui/react';
+import { Box, Flex, Grid, Skeleton, Text } from '@chakra-ui/react';
+import { isFigure } from '@/utils/isFigure';
 import type { ReactNode } from 'react';
 import { colors } from '@/constants/theme';
 import { InfoTip } from '@/ui/overlay';
@@ -78,28 +79,30 @@ export function HighlightCard({
           name
         )}
       </Text>
-      <Text
-        fontSize="20px"
-        fontWeight={700}
-        // Up is green and down is red, as on every ▲ / ▼ in Sales Pulse.
-        color={
-          typeof value === 'string' && value.startsWith('▲')
-            ? colors.good
-            : typeof value === 'string' && value.startsWith('▼')
-              ? colors.bad
-              : colors.darkText
-        }
-        lineHeight="1.25"
-        fontVariantNumeric="tabular-nums"
-        truncate
-        title={typeof value === 'string' ? value : undefined}
-      >
-        {valueTag && <TagWord tag={valueTag} />}
-        <AnimatedValue value={value} />
-      </Text>
-      <Text fontSize="12px" color={colors.mutedText} truncate mt="2px">
-        {caption}
-      </Text>
+      <Flex align="baseline" columnGap="8px" wrap="wrap">
+        <Text
+          fontSize="20px"
+          fontWeight={700}
+          // Up is green and down is red, as on every ▲ / ▼ in Sales Pulse.
+          color={
+            typeof value === 'string' && value.startsWith('▲')
+              ? colors.good
+              : typeof value === 'string' && value.startsWith('▼')
+                ? colors.bad
+                : colors.darkText
+          }
+          lineHeight="1.25"
+          fontVariantNumeric="tabular-nums"
+          whiteSpace="nowrap"
+          title={typeof value === 'string' ? value : undefined}
+        >
+          {valueTag && <TagWord tag={valueTag} />}
+          <AnimatedValue value={value} />
+        </Text>
+        <Text fontSize="14px" fontWeight={600} color={colors.mutedText} truncate minW={0} flexBasis={isFigure(caption) ? undefined : '100%'}>
+          {caption}
+        </Text>
+      </Flex>
     </Box>
   );
 }

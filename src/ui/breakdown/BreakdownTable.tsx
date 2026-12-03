@@ -1,13 +1,13 @@
 import { Box } from '@chakra-ui/react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { FiChevronDown, FiChevronUp } from 'react-icons/fi';
+import { useMemo, type ReactNode } from 'react';
 import { ACTIVE_ROW, useOpenedRow } from '@/features/detail';
 import { colors, fmt1 } from '@/constants/theme';
 import { classFromLabel } from '@/ui/class-badge';
-import { InfoTip } from '@/ui/overlay';
+import { SortHeader } from '@/ui/table';
+import { sortRows, useTableSort } from '@/features/table/useTableSort';
 import { HELP } from '@/ui/help';
-import { byName } from '@/ui/byName';
 import { useRowWindow } from '@/features/rowWindow';
+import { rowClick } from '@/utils/rowClick';
 
 export interface BreakdownRow {
   name: string;
@@ -76,7 +76,7 @@ export function BreakdownTable({
   nameMark,
   showShare = true,
 }: BreakdownTableProps) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 });
+  const { sort, bind } = useTableSort();
   const opened = useOpenedRow();
 
   const { body, other, total } = useMemo(() => {
@@ -103,10 +103,8 @@ export function BreakdownTable({
   const share = (r: BreakdownRow) => (total.sale ? (r.sale / total.sale) * 100 : 0);
 
   const sorted = useMemo(() => {
-    const val = (r: BreakdownRow): number | string => {
-      switch (sort.key) {
-        case 'name': // handled by byName below
-          return r.name;
+    const val = (r: BreakdownRow): number | string | null => {
+      switch (sort?.key as SortKey | undefined) {
         case 'sale':
           return r.sale;
         case 'count':
@@ -118,19 +116,18 @@ export function BreakdownTable({
         case 'target':
           return r.target;
         case 'ach':
-          return ach(r) ?? -Infinity;
+          return ach(r);
         case 'share':
           return share(r);
         case 'growth':
-          return growth(r) ?? -Infinity;
+          return growth(r);
+        default:
+          return r.name;
       }
     };
-    if (sort.key === 'name') return [...body].sort((a, b) => byName(a.name, b.name) * sort.dir);
-    return [...body].sort((a, b) => {
-      const x = val(a);
-      const y = val(b);
-      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
-    });
+    // With no sort on, the rows run A to Z by name.
+    const by = sort ?? { key: 'name', dir: 1 as const };
+    return sortRows(body, by, by.key === 'name' ? 'text' : 'number', val);
   }, [body, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const win = useRowWindow(sorted, sorted);
 
@@ -276,36 +273,9 @@ export function BreakdownTable({
           borderBottom="1px solid"
           borderColor={colors.border}
         >
-          {visible.map((c) => {
-            const active = sort.key === c.key;
-            return (
-              <Box
-                as="button"
-                key={c.key}
-                textAlign={c.align}
-                fontSize="13px"
-                fontWeight={700}
-                whiteSpace="nowrap"
-                color={colors.darkText}
-                cursor="pointer"
-                display="inline-flex"
-                alignItems="center"
-                justifyContent={c.align === 'center' ? 'center' : 'flex-start'}
-                gap="2px"
-                onClick={() =>
-                  setSort((s) => ({ key: c.key, dir: s.key === c.key ? ((s.dir * -1) as 1 | -1) : c.key === 'name' ? 1 : -1 }))
-                }
-              >
-                {c.label}
-                {active && (sort.dir === -1 ? <FiChevronDown size={12} /> : <FiChevronUp size={12} />)}
-                {COL_HELP[c.key] && (
-                  <Box as="span" ml="3px" display="inline-flex">
-                    <InfoTip help={COL_HELP[c.key]!} size={12} />
-                  </Box>
-                )}
-              </Box>
-            );
-          })}
+          {visible.map((c) => (
+            <SortHeader as="div" key={c.key} {...bind(c.key, c.key === 'name' ? 'text' : 'number')} label={c.label} help={COL_HELP[c.key]} align={c.align} />
+          ))}
         </Box>
         <Box
           className="sp-pin"
@@ -347,11 +317,11 @@ export function BreakdownTable({
               role={clickable ? 'button' : undefined}
               tabIndex={clickable ? 0 : undefined}
               title={clickable ? `Open ${r.name}` : undefined}
-              onClick={clickable ? () => opened.open(r.name, () => onPick!(r.name)) : undefined}
+              onClick={rowClick(clickable && (() => opened.open(r.name, () => onPick!(r.name))))}
               onKeyDown={
                 clickable
                   ? (e: React.KeyboardEvent) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
                         e.preventDefault();
                         opened.open(r.name, () => onPick!(r.name));
                       }

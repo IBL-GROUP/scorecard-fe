@@ -141,18 +141,18 @@ const GROUPS: { title: string; tab: TabKey; items: Item[] }[] = [
 ];
 
 const SHARED: { title: string; text: string }[] = [
-  { title: 'Supply Chain, Not Sales', text: 'Pulse and “Analyze the supply chain” look at stock, service, dispatch, production and distributors. Sales and targets are on Summary, where cover days and excess are measured against the daily sales target.' },
-  { title: 'Totals', text: 'Every table has a Total line under the column names that stays in view while you scroll. It adds up all the rows that match your filters and search. Percentages are never added up: they are worked out from the summed figures.' },
-  { title: 'Drill-Down Sheets', text: 'Clicking a row opens it as a sheet from the right. Branches follow Zone › Region › Branch. Each deeper click adds a sheet on top; the earlier ones stay visible at the left. Click one, the breadcrumb or press Esc to go back; click the dimmed page to close them all.' },
-  { title: 'Period', text: 'Summary and Service Measure use the selected dates and every filter. Dispatch & WIP and RD Data Status follow the dates only. RD Data Status shows the stock reported on the last day of the period (today for the running month).' },
+  { title: 'Supply Chain, Not Sales', text: 'Pulse and “Analyze the supply chain” cover stock, service, dispatch, production and distributors. Sales and targets are on Summary, where cover days and excess are measured against the daily sales target.' },
+  { title: 'Totals', text: 'Every table has a Total line under the column names that stays in view and adds up the rows matching your filters and search. Percentages are worked out from the summed figures, never added up.' },
+  { title: 'Drill-Down Sheets', text: 'Clicking a row opens it as a sheet from the right; branches follow Zone › Region › Branch. Each deeper click stacks a sheet on top: go back with an earlier sheet, the breadcrumb or Esc, or click the dimmed page to close them all.' },
+  { title: 'Period', text: 'Summary and Service Measure use the dates and every filter; Dispatch & WIP and RD Data Status use the dates only. RD Data Status shows stock reported on the period’s last day (today for the running month).' },
   { title: 'Classes And Others', text: 'Classes A, B, C and N have a benchmark and a threshold. SKUs with no class, or a class not in the item master, are counted as Others, always shown and listed last.' },
-  { title: 'Cost And Trade Price', text: 'Stock, excess and working capital are at cost (inv_val_efp). Sales and revenue at risk are at trade price (TP). Excess converts days to value with each class’s cost ÷ TP.' },
+  { title: 'Cost And Trade Price', text: 'Stock, excess and working capital are at cost; sales and revenue at risk are at trade price (TP). Excess turns days into value with each class’s cost ÷ TP.' },
   {
     title: 'Status Colours',
     text: `Green = on target, amber = watch, red = below. Service level: green ≥ ${T.serviceLevel.green}%, red < ${T.serviceLevel.amber}%. Fill rate: green ≥ ${T.fillRate.green}%, red < ${T.fillRate.amber}%. Coverage: green ${T.coverage.greenLo}–${T.coverage.greenHi}% of benchmark. Colours always come with a number or label.`,
   },
   { title: 'Number Formats', text: 'B with 2 decimals, M with 1 and K with 0; every % has 1 decimal; cover in whole days.' },
-  { title: 'Our Own Calculations', text: 'Key insights, the status chip, Analyze and “Analyze the supply chain” are worked out by fixed rules from the data on screen. No AI is used and nothing is sent anywhere. They show where to look, not proof of cause.' },
+  { title: 'Our Own Calculations', text: 'Key insights, the status chip, Analyze and “Analyze the supply chain” use fixed rules on the data on screen, with no AI and nothing sent anywhere. They show where to look, not proof of cause.' },
 ];
 
 export function MethodsOverlay({ tabs, onClose }: { tabs: TabKey[]; onClose: () => void }) {

@@ -3,10 +3,13 @@
 // coloured by their status, and a row opening its detail when `onRow` is given.
 
 import { Box, Flex, Text } from '@chakra-ui/react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { colors } from '@/constants/theme';
 import { ACTIVE_ROW, useOpenedRow } from '@/features/detail';
 import { useRowWindow } from '@/features/rowWindow';
+import { SortHeader } from '@/ui/table';
+import { cellKind, cellValue, isOthersName, sortRows, TITLE_COLUMN, useTableSort } from '@/features/table/useTableSort';
+import { rowClick } from '@/utils/rowClick';
 
 export interface MatrixRow {
   name: string;
@@ -35,30 +38,36 @@ export function MatrixTable({
   onRow?: (name: string) => void;
 }) {
   const opened = useOpenedRow();
-  // Callers build rows afresh each render: back to 50 only when the list itself changes.
-  const win = useRowWindow(rows, `${rows.length}|${rows[0]?.name}|${rows[rows.length - 1]?.name}`);
+  const { sort, bind } = useTableSort();
+  // Cells arrive formatted ("12.3M", "87%", "No Stock"): a column sorts as numbers when all of it is figures.
+  const kinds = useMemo(() => cols.map((_, i) => cellKind(rows.map((r) => r.cells[i]?.text))), [cols, rows]);
+  const sorted = useMemo(() => {
+    const i = cols.findIndex((c) => c.key === sort?.key);
+    if (!sort) return rows;
+    if (sort.key === TITLE_COLUMN) return sortRows(rows, sort, 'text', (r) => r.name, (r) => isOthersName(r.name));
+    return i < 0 ? rows : sortRows(rows, sort, kinds[i], (r) => cellValue(r.cells[i]?.text, kinds[i]), (r) => isOthersName(r.name));
+  }, [cols, rows, sort, kinds]);
+  // Callers build rows afresh each render: back to 50 only when the list itself, or its order, changes.
+  const win = useRowWindow(sorted, `${rows.length}|${rows[0]?.name}|${rows[rows.length - 1]?.name}|${sort?.key}|${sort?.dir}`);
   const th = { position: 'sticky' as const, top: 0, zIndex: 2, bg: colors.pageBg, px: 3, py: '7px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border, whiteSpace: 'nowrap' as const };
+  // The name column stays put while the figures scroll under it (opaque, like its row).
+  const pin = { position: 'sticky' as const, left: 0 };
   const tot = { position: 'sticky' as const, top: '33px', zIndex: 1, bg: colors.tableTotalStart, px: 3, py: '7px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border };
   return (
     <Box h="100%" overflow="auto" border="1px solid" borderColor={colors.border} borderRadius="4px">
       <Box as="table" w="100%" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
         <thead className="sp-th">
           <tr>
-            <Box as="th" {...th} textAlign="left">
-              {nameHeader}
-            </Box>
-            {cols.map((c) => (
-              <Box as="th" key={c.key} {...th} textAlign="center">
-                {/* Centred over its figures, whether text or a block like a class badge. */}
-                <Flex justify="center">{c.label}</Flex>
-              </Box>
+            <SortHeader {...th} {...pin} zIndex={4} {...bind(TITLE_COLUMN, 'text')} label={nameHeader} align="start" />
+            {cols.map((c, i) => (
+              <SortHeader key={c.key} {...th} {...bind(c.key, kinds[i])} label={c.label} />
             ))}
           </tr>
         </thead>
         <tbody>
           {total && (
             <tr>
-              <Box as="td" {...tot}>
+              <Box as="td" {...tot} {...pin} zIndex={3}>
                 Total
               </Box>
               {total.map((t, i) => (
@@ -74,11 +83,11 @@ export function MatrixTable({
               key={r.name}
               cursor={onRow && r.opens !== false ? 'pointer' : undefined}
               _hover={onRow && r.opens !== false ? { '& td': { bg: opened.isActive(r.name) ? ACTIVE_ROW.bg : colors.hoverBg } } : undefined}
-              onClick={onRow && r.opens !== false ? () => opened.open(r.name, () => onRow(r.name)) : undefined}
+              onClick={rowClick(onRow && r.opens !== false && (() => opened.open(r.name, () => onRow(r.name))))}
               css={opened.isActive(r.name) ? { '& td': { background: ACTIVE_ROW.bg }, '& td:first-of-type': { boxShadow: ACTIVE_ROW.boxShadow } } : undefined}
               aria-current={opened.isActive(r.name) || undefined}
             >
-              <Box as="td" px={3} py="7px" fontSize="13px" borderBottom="1px solid" borderColor={colors.sunkBg} color={onRow && r.opens !== false ? colors.brand : colors.darkText} fontWeight={opened.isActive(r.name) ? 600 : undefined} maxW="280px">
+              <Box as="td" {...pin} zIndex={1} bg={colors.cardBg} px={3} py="7px" fontSize="13px" borderBottom="1px solid" borderColor={colors.sunkBg} color={onRow && r.opens !== false ? colors.brand : colors.darkText} fontWeight={opened.isActive(r.name) ? 600 : undefined} maxW="280px">
                 <Flex align="center" gap={2} minW={0}>
                   {r.mark}
                   <Text as="span" truncate title={r.name}>

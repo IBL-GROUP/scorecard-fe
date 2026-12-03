@@ -4,7 +4,8 @@
 // extra request. Rows inside a sheet open a deeper sheet.
 
 import { Box, Flex, Grid, Skeleton, Text } from '@chakra-ui/react';
-import type { ReactNode } from 'react';
+import { isFigure } from '@/utils/isFigure';
+import { useMemo, type ReactNode } from 'react';
 import { FiArrowLeft, FiFilter, FiX } from 'react-icons/fi';
 import { SheetStack } from '@/ui/drill/SheetStack';
 import { RagBadge, ragCell } from '@/components/rag/Rag';
@@ -34,6 +35,8 @@ import type { Chip } from '@/features/store';
 import { TABS, type TabKey } from '@/features/tabs';
 import { geoOf } from '@/features/geo';
 import { useRowWindow } from '@/features/rowWindow';
+import { SortHeader } from '@/ui/table';
+import { cellKind, cellText, cellValue, isOthersName, sortRows, useTableSort } from '@/features/table/useTableSort';
 
 // ── Data lookup: the first tab that loaded a result of this name ──
 const TAB_ORDER: TabKey[] = ['overview', 'revenue', 'inventory', 'fulfilment', 'distribution'];
@@ -60,17 +63,17 @@ function Stat({ label, value, sub, rag: r }: { label: ReactNode; value: ReactNod
       <Text fontSize="11px" fontWeight={600} letterSpacing=".05em" textTransform="uppercase" color={colors.cardAccent} truncate>
         {label}
       </Text>
-      <Flex align="center" gap="6px" wrap="wrap">
-        <Text fontSize="22px" fontWeight={700} color={colors.darkText} lineHeight="1.25" fontVariantNumeric="tabular-nums">
+      <Flex align="baseline" columnGap="8px" wrap="wrap">
+        <Text fontSize="22px" fontWeight={700} color={colors.darkText} lineHeight="1.25" fontVariantNumeric="tabular-nums" whiteSpace="nowrap">
           {value}
         </Text>
         {r && <RagBadge rag={r} size="sm" />}
+        {sub && (
+          <Text fontSize="14px" fontWeight={600} color={colors.mutedText} lineClamp={2} minW={0} flexBasis={isFigure(sub) ? undefined : '100%'}>
+            {sub}
+          </Text>
+        )}
       </Flex>
-      {sub && (
-        <Text fontSize="12px" color={colors.mutedText} mt="2px" lineClamp={2}>
-          {sub}
-        </Text>
-      )}
     </Box>
   );
 }
@@ -130,8 +133,16 @@ const sumOf = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + (f(x
  */
 function Rows({ head, rows, total, noTotal }: { head: string[]; rows: { cells: ReactNode[]; onClick?: () => void; key: string; tone?: string }[]; total?: ReactNode[]; noTotal?: boolean }) {
   const opened = useOpenedRow();
-  // Callers build rows afresh each render: back to 50 only when the list itself changes.
-  const win = useRowWindow(rows, `${rows.length}|${rows[0]?.key}|${rows[rows.length - 1]?.key}`);
+  const { sort, bind } = useTableSort();
+  // Cells arrive formatted ("12.3M", "87%", "No Stock"): a column sorts as numbers when all of it is figures.
+  const kinds = useMemo(() => head.map((_, i) => (i === 0 ? 'text' : cellKind(rows.map((r) => r.cells[i])))), [head, rows]);
+  const sorted = useMemo(() => {
+    const i = head.findIndex((h) => h === sort?.key);
+    if (!sort || i < 0) return rows;
+    return sortRows(rows, sort, kinds[i], (r) => cellValue(r.cells[i], kinds[i]), (r) => isOthersName(cellText(r.cells[0])));
+  }, [head, rows, sort, kinds]);
+  // Callers build rows afresh each render: back to 50 only when the list itself, or its order, changes.
+  const win = useRowWindow(sorted, `${rows.length}|${rows[0]?.key}|${rows[rows.length - 1]?.key}|${sort?.key}|${sort?.dir}`);
   if (!rows.length)
     return (
       <Text p={6} textAlign="center" fontSize="13px" color={colors.mutedText}>
@@ -139,6 +150,8 @@ function Rows({ head, rows, total, noTotal }: { head: string[]; rows: { cells: R
       </Text>
     );
   const th = { position: 'sticky' as const, top: 0, zIndex: 2, bg: colors.pageBg, px: 3, py: '7px', color: colors.darkText, fontWeight: 700, fontSize: '12px', whiteSpace: 'nowrap' as const, borderBottom: '1px solid', borderColor: colors.border };
+  // The first column stays put while the figures scroll under it (opaque, like its row).
+  const pin = { position: 'sticky' as const, left: 0 };
   const tot = { position: 'sticky' as const, top: '33px', zIndex: 1, bg: colors.tableTotalStart, px: 3, py: '7px', color: colors.darkText, fontWeight: 700, fontSize: '13px', fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid', borderColor: colors.border };
   return (
     <Box flex={1} minH={0} overflow="auto">
@@ -146,20 +159,18 @@ function Rows({ head, rows, total, noTotal }: { head: string[]; rows: { cells: R
         <thead className="sp-th">
           <tr>
             {head.map((h, i) => (
-              <Box as="th" key={h} {...th} textAlign={i === 0 ? 'left' : 'right'}>
-                {h}
-              </Box>
+              <SortHeader key={h} {...th} {...(i === 0 ? { ...pin, zIndex: 4 } : {})} {...bind(h, kinds[i])} label={h} align={i === 0 ? 'start' : 'center'} />
             ))}
           </tr>
         </thead>
         <tbody>
           {!noTotal && (
             <tr data-total-row>
-              <Box as="td" {...tot} textAlign="left">
+              <Box as="td" {...tot} {...pin} zIndex={3} textAlign="left">
                 Total
               </Box>
               {head.slice(1).map((_, i) => (
-                <Box as="td" key={i} {...tot} textAlign="right">
+                <Box as="td" key={i} {...tot} textAlign="center">
                   {total?.[i] ?? ''}
                 </Box>
               ))}
@@ -186,7 +197,8 @@ function Rows({ head, rows, total, noTotal }: { head: string[]; rows: { cells: R
                   fontSize="13px"
                   borderBottom="1px solid"
                   borderColor={colors.sunkBg}
-                  textAlign={i === 0 ? 'left' : 'right'}
+                  textAlign={i === 0 ? 'left' : 'center'}
+                  {...(i === 0 ? { ...pin, zIndex: 1, bg: colors.cardBg } : {})}
                   color={i === 0 ? (r.onClick ? colors.brand : colors.darkText) : colors.bodyText}
                   fontWeight={i === 0 ? 500 : 400}
                   fontVariantNumeric="tabular-nums"
@@ -434,7 +446,7 @@ function GeoBody({ cls, zone, market, region, data }: { cls: string; zone: strin
   if (!g.loaded) return <Waiting />;
   // The next level down: a region's branches, a market's regions, a zone's markets.
   const next = region
-    ? { noun: 'Branches', rows: branches, pick: (b: string) => push({ kind: 'classBranch', cls, branch: b }), hint: <><ClassBadge cls={cls} /> · Open A Branch For Its SKUs</> }
+    ? { noun: 'Branches', rows: branches, pick: (b: string) => push({ kind: 'classBranch', cls, branch: b }), hint: <><ClassBadge cls={cls} /> · Open a Branch For Its SKUs</> }
     : market
       ? { noun: 'Regions', rows: regions, pick: (r: string) => push({ kind: 'geo', cls, zone, market, region: r }), hint: <ClassBadge cls={cls} /> }
       : { noun: 'Markets', rows: markets, pick: (m: string) => push({ kind: 'geo', cls, zone, market: m }), hint: <ClassBadge cls={cls} /> };

@@ -289,26 +289,28 @@ export function KpiTile({
         </>
       ) : (
         <Flex direction="column" gap="4px" className="sp-fade">
-          <Flex align="baseline" gap="6px" wrap="wrap">
+          <Flex align="baseline" columnGap="8px" wrap="wrap">
             <Text
               fontSize="24px"
               fontWeight={700}
               lineHeight="1.1"
               color={colors.darkText}
               fontVariantNumeric="tabular-nums"
+              whiteSpace="nowrap"
             >
               <AnimatedValue value={value} />
             </Text>
             {valueSuffix && (
-              <Text fontSize="13px" color={colors.mutedText} fontWeight={500}>
+              <Text fontSize="14px" color={colors.mutedText} fontWeight={600}>
                 {titleCase(valueSuffix)}
               </Text>
             )}
           </Flex>
-          {/* The change and the caption share one line; the caption gives way
-              (cut with …, full text on hover) rather than adding a line. */}
+          {/* The change and the caption share one line under the value (they are
+              phrases, not lone figures); the caption gives way (cut with …, full
+              text on hover) rather than adding a line. */}
           {(compare || delta || caption) && (
-            <Flex align="center" gap="6px" minW={0} fontSize="12px">
+            <Flex align="center" gap="6px" minW={0} fontSize="14px">
               {compare ? (
                 <Box flexShrink={0}>
                   <CompareControl compare={compare} delta={delta} />

@@ -17,6 +17,8 @@ import { BreakdownBars, BreakdownTable } from '@/ui/breakdown';
 import { SharePie } from '@/ui/breakdown/SharePie';
 import { ClassMark } from '@/ui/class-badge';
 import { Segmented } from '@/ui/segmented';
+import { SortHeader } from '@/ui/table';
+import { sortRows, TITLE_COLUMN, useTableSort } from '@/features/table/useTableSort';
 import { colors, fmt1, formatCompact } from '@/constants/theme';
 import { clsColor } from '@/constants/classColors';
 import { SUMMARY_HELP, helpFor, type HelpText } from '@/constants/help';
@@ -29,6 +31,7 @@ import { COMPARE_ON, addDays, monthLabel, periodTag, todayIso } from '@/features
 import { useDetail } from '@/features/detail';
 import { useFitScreen } from '@/features/fit';
 import { rag } from '@/features/kpiThresholds';
+import { rowClick, rowKey } from '@/utils/rowClick';
 
 const clsName = (c: string) => (c === 'Others' ? 'Other' : `Class ${c}`);
 const clsOf = (name: string) => (name === 'Other' ? 'Others' : name.replace(/^Class /, ''));
@@ -329,7 +332,27 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
   const total = d.total;
   // Each figure column at least as wide as its heading or values, so no heading is cut (user, 26 Nov 2026).
   const tpl = 'minmax(64px, 1fr) repeat(6, minmax(max-content, 1fr))';
-  const head = ['Name', 'Benchmark', 'Threshold', 'SKUs', 'Cover Days', 'Value', 'Units'];
+  const head = [
+    { key: TITLE_COLUMN, label: 'Name' },
+    { key: 'bm', label: 'Benchmark' },
+    { key: 'th', label: 'Threshold' },
+    { key: 'skus', label: 'SKUs' },
+    { key: 'cd', label: 'Cover Days' },
+    { key: 'value', label: 'Value' },
+    { key: 'units', label: 'Units' },
+  ];
+  // The class order until a header is clicked; Others stays last.
+  const { sort, bind } = useTableSort();
+  const figure: Record<string, (r: (typeof rows)[number]) => number | string | null> = {
+    [TITLE_COLUMN]: (r) => r.cls,
+    bm: (r) => r.bm,
+    th: (r) => r.th,
+    skus: (r) => skus(r.cls),
+    cd: (r) => (basis === 'TP' ? r.cd : r.cdEfp),
+    value: (r) => (basis === 'TP' ? r.invTp : r.invCost),
+    units: (r) => r.qty,
+  };
+  const shown = sort && figure[sort.key] ? sortRows(rows, sort, sort.key === TITLE_COLUMN ? 'text' : 'number', figure[sort.key], (r) => r.cls === 'Others') : rows;
   const totalCover = basis === 'TP' ? d.totalCd : num(total?.cover_days_efp ?? null);
   // BreakdownTable's cell, row and header styles.
   const cell = (isTotal: boolean) => ({
@@ -348,14 +371,12 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
     <Box border="1px solid" borderColor={colors.border} borderRadius="4px" overflow="hidden" h="100%" minH={0}>
       <Box maxH="100%" h="100%" overflowY="auto" overflowX="hidden">
         <Box position="sticky" top={0} zIndex={1}>
-          <Box {...row} className="sp-th" py="8px" borderBottom="1px solid" borderColor={colors.border}>
+          <Box {...row} className="sp-pin sp-th" py="8px" borderBottom="1px solid" borderColor={colors.border}>
             {head.map((h, i) => (
-              <Box key={h} textAlign={i ? 'center' : 'start'} fontSize="13px" fontWeight={700} whiteSpace="nowrap" overflow="hidden" textOverflow="ellipsis" color={colors.darkText} title={h}>
-                {h}
-              </Box>
+              <SortHeader as="div" key={h.key} {...bind(h.key, h.key === TITLE_COLUMN ? 'text' : 'number')} label={h.label} align={i ? 'center' : 'start'} overflow="hidden" textOverflow="ellipsis" />
             ))}
           </Box>
-          <Box {...row} py="8px" bg={colors.pageBg} borderBottom="1px solid" borderColor={colors.border}>
+          <Box {...row} className="sp-pin" py="8px" bg={colors.pageBg} borderBottom="1px solid" borderColor={colors.border}>
             <Box {...cell(true)} textAlign="start" color={colors.darkText}>
               Total
             </Box>
@@ -373,13 +394,14 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
             <Box {...cell(true)}>{(num(total?.quantity ?? null) ?? 0).toLocaleString('en-US')}</Box>
           </Box>
         </Box>
-        {rows.map((r) => {
+        {shown.map((r) => {
           const cd = basis === 'TP' ? r.cd : r.cdEfp;
           const below = r.th != null && r.cd != null && r.cd < r.th;
           return (
             <Box
               key={r.cls}
               {...row}
+              className="sp-pin"
               py="7px"
               borderBottom="1px solid"
               borderColor={colors.sunkBg}
@@ -390,8 +412,8 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
               role="button"
               tabIndex={0}
               title={`Open ${clsName(r.cls)}`}
-              onClick={() => onPick(r.cls)}
-              onKeyDown={(e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onPick(r.cls))}
+              onClick={rowClick(() => onPick(r.cls))}
+              onKeyDown={rowKey(() => onPick(r.cls))}
             >
               <Box {...cell(false)} className="bd-name" textAlign="start" color={colors.brand} display="flex" alignItems="center" gap={2}>
                 <ClassMark label={clsName(r.cls)} />

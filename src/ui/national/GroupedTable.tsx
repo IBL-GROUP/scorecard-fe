@@ -3,15 +3,17 @@
 // NationalTable wrapper stays in dsr-fe.
 import { Box, Button, Flex, HStack, Input, Skeleton, Text } from '@chakra-ui/react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FiArrowUpRight, FiChevronDown, FiChevronRight, FiDownload } from 'react-icons/fi';
+import { FiChevronDown, FiChevronRight, FiDownload } from 'react-icons/fi';
 import * as XLSX from 'xlsx';
 import { Segmented } from '@/ui/segmented';
 import { colors } from '@/constants/theme';
-import { InfoTip } from '@/ui/overlay';
+import { SortHeader } from '@/ui/table';
 import type { HelpText } from '@/ui/help';
 import { byName } from '@/ui/byName';
+import { isOthersName, sortRows, TITLE_COLUMN, useTableSort, type SortBinding, type SortKind } from '@/features/table/useTableSort';
 import { GroupSheets } from './GroupSheets';
 import { useRowWindow } from '@/features/rowWindow';
+import { rowClick, rowKey } from '@/utils/rowClick';
 /** A drill dimension and one step of a drill path (Sales Pulse 2.0's features/salesDashboard/drill). */
 export type DrillDim = string;
 export interface DrillStep {
@@ -95,6 +97,9 @@ export interface FigureColumn {
   help?: HelpText;
   /** Its grid track, e.g. 'minmax(84px, 1fr)'. */
   width: string;
+  /** What the header sorts by: a row's value in this column (a number by default, or text). */
+  kind?: SortKind;
+  sort: (t: Sums, node: GroupNode) => string | number | null;
   /**
    * `t` is this row's sums, `all` what its share is of (the Total row, or
    * the sheet's group); `bold` on a Total row, which has no `node`.
@@ -221,7 +226,7 @@ export const nodeKey = (nd: GroupNode) => `${nd.level}:${nd.name}`;
  * A list grouped Odoo-style: pick a hierarchy (Division → Team → Brand → SKU).
  * The first two levels unfold in place; a row on the second opens the levels
  * below it in stacked sheets from the right (GroupSheets), as Sales Details
- * does. With `onDrill`, a SKU — and ↗ on a group, or Details in its sheet —
+ * does. With `onDrill`, a SKU — or Details in a group’s sheet —
  * opens the full detail sheet. Open groups pin under the header while
  * scrolling. While searching, the matching SKUs are listed flat. A SKU is
  * keyed by its code, so all its figures land on one row even when the mapping
@@ -250,6 +255,7 @@ export function GroupedTable<R>({
   const [preset, setPreset] = useState(presets[0].value);
   const [hideEmpty, setHideEmpty] = useState(true);
   const [query, setQuery] = useState('');
+  const { sort, bind } = useTableSort();
   const levels = (presets.find((p) => p.value === preset) ?? presets[0]).levels;
   // The sales levels serve rows shaped like GroupRow; a caller's own add to them.
   const defs = { ...(LEVELS as unknown as Record<string, LevelDef<R>>), ...ownLevels };
@@ -457,16 +463,25 @@ export function GroupedTable<R>({
       return s1;
     });
 
+  // Siblings sort within their parent (children stay under it); the Others group stays last.
+  const sortCol = columns.find((c) => c.key === sort?.key);
+  const ordered = (nodes: Node[]) =>
+    sort?.key === TITLE_COLUMN
+      ? sortRows(nodes, sort, 'text', (nd) => nd.name, (nd) => isOthersName(nd.name))
+      : sortCol
+        ? sortRows(nodes, sort, sortCol.kind ?? 'number', (nd) => sortCol.sort(nd.sums, nd), (nd) => isOthersName(nd.name))
+        : nodes;
   const visible: Node[] = [];
   const walk = (nodes: Node[]) => {
-    for (const nd of nodes) {
+    for (const nd of ordered(nodes)) {
       visible.push(nd);
       if (nd.children.length && nd.depth < INLINE_LEVELS - 1 && open.has(nd.id)) walk(nd.children);
     }
   };
   walk(tree);
-  // 50 rows drawn at a time, 50 more on scrolling; back to 50 for new data, grouping or search.
-  const win = useRowWindow(visible, tree);
+  // 50 rows drawn at a time, 50 more on scrolling; back to 50 for new data, grouping, search or sort.
+  const winKey = useMemo(() => ({}), [tree, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const win = useRowWindow(visible, winKey);
 
   // Open groups pin under the header + total; measure that block's height.
   const headRef = useRef<HTMLDivElement>(null);
@@ -490,7 +505,7 @@ export function GroupedTable<R>({
   // tables keep the name fixed and scroll sideways instead.
   // The columns that mean something for the rows unfolded here.
   const cols = columns.filter((c) => !c.levels || c.levels.some((l) => inline.includes(l)));
-  const template = `${wide ? '280px' : 'minmax(240px, 50%)'} ${cols.map((c) => c.width).join(' ')} 28px`;
+  const template = `${wide ? '280px' : 'minmax(240px, 50%)'} ${cols.map((c) => c.width).join(' ')}`;
 
   return (
     <Flex
@@ -580,7 +595,7 @@ export function GroupedTable<R>({
         <Box minW={wide ? 'max-content' : undefined}>
         {/* Header + Total pinned together at the top, like every table here. */}
         <Box ref={headRef} position="sticky" top={0} zIndex={10}>
-          <Header template={template} columns={cols} label={labelOf(shownLevel)} />
+          <Header template={template} columns={cols} label={labelOf(shownLevel)} bind={bind} />
           {visible.length > 0 && (
             <Box
               className="sp-pin"
@@ -598,7 +613,6 @@ export function GroupedTable<R>({
             >
               <Text color={colors.darkText}>Total</Text>
               <Values t={total} all={total} columns={cols} bold />
-              <span />
             </Box>
           )}
         </Box>
@@ -618,7 +632,6 @@ export function GroupedTable<R>({
             // (GroupSheets) instead of unfolding here.
             const toSheets = n.children.length > 0 && n.depth >= INLINE_LEVELS - 1;
             const isGroup = n.children.length > 0 && !toSheets;
-            const details = detailsFor(n);
             const isOpen = isGroup && open.has(n.id);
             return (
               <Line
@@ -634,7 +647,6 @@ export function GroupedTable<R>({
                 // A group unfolds; below the inline levels a row opens its
                 // sheets; a last-level row has nothing below it (Sales Details' onLeaf aside).
                 onClick={isGroup ? () => toggle(n.id) : toSheets ? () => setSheetIds([n.id]) : openLeaf(n)}
-                onOpenSheet={isGroup ? details : undefined}
                 stickyTop={isOpen ? headH - 1 + n.depth * (ROW_H - 1) : undefined}
               />
             );
@@ -666,23 +678,9 @@ export function GroupedTable<R>({
   );
 }
 
-function Header({ template, columns, label }: { template: string; columns: FigureColumn[]; label: string }) {
-  const h = (key: string, label: ReactNode, align: 'start' | 'center' = 'center', help?: HelpText) => (
-    <Text
-      key={key}
-      fontSize="13px"
-      fontWeight={700}
-      color={colors.darkText}
-      textAlign={align}
-      whiteSpace="nowrap"
-      display="inline-flex"
-      alignItems="center"
-      justifyContent={align === 'center' ? 'center' : 'flex-start'}
-      gap="4px"
-    >
-      {label}
-      {help && <InfoTip help={help} size={12} />}
-    </Text>
+function Header({ template, columns, label, bind }: { template: string; columns: FigureColumn[]; label: string; bind: (key: string, kind: SortKind) => SortBinding }) {
+  const h = (key: string, label: ReactNode, kind: SortKind, align: 'start' | 'center' = 'center', help?: HelpText) => (
+    <SortHeader as="div" key={key} {...bind(key, kind)} label={label} help={help} align={align} />
   );
   return (
     <Box
@@ -700,9 +698,8 @@ function Header({ template, columns, label }: { template: string; columns: Figur
       borderBottom="1px solid"
       borderColor={colors.border}
     >
-      {h('level', label, 'start')}
-      {columns.map((c) => h(c.key, c.header, 'center', c.help))}
-      <span />
+      {h(TITLE_COLUMN, label, 'text', 'start')}
+      {columns.map((c) => h(c.key, c.header, c.kind ?? 'number', 'center', c.help))}
     </Box>
   );
 }
@@ -750,7 +747,6 @@ function Line({
   opensSheets = false,
   active = false,
   onClick,
-  onOpenSheet,
   stickyTop,
 }: {
   node: Node;
@@ -764,8 +760,6 @@ function Line({
   /** Its sheet is open: marked in the brand colour. */
   active?: boolean;
   onClick?: () => void;
-  /** ↗ on a group: open its sheet without unfolding to the last level. */
-  onOpenSheet?: () => void;
   /** Open groups pin here (px from the top of the scroll area). */
   stickyTop?: number;
 }) {
@@ -775,8 +769,8 @@ function Line({
     <Box
       role="button"
       tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onClick && (e.preventDefault(), onClick())}
+      onClick={rowClick(onClick)}
+      onKeyDown={rowKey(onClick)}
       w="100%"
       h={`${ROW_H}px`}
       textAlign="left"
@@ -822,28 +816,6 @@ function Line({
         )}
       </Flex>
       <Values t={node.sums} all={all} columns={columns} node={node} />
-      <Box display="flex" justifyContent="center">
-        {isGroup ? (
-          onOpenSheet && (
-            <Box
-              as="button"
-              aria-label={`Open ${node.name} details`}
-              title={`Open ${node.name} details`}
-              color={colors.mutedText}
-              cursor="pointer"
-              p="2px"
-              borderRadius="3px"
-              _hover={{ color: colors.brand, bg: colors.brandSoft }}
-              onClick={(e: React.MouseEvent) => {
-                e.stopPropagation();
-                onOpenSheet();
-              }}
-            >
-              <FiArrowUpRight size={14} />
-            </Box>
-          )
-        ) : null}
-      </Box>
     </Box>
   );
 }

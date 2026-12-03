@@ -1,20 +1,22 @@
 // A flat details list in Sales Pulse 2.0's table style, for 1.0's "View details" dialogs
 // (WIP Details, RMPM Details): the filters in the toolbar, Find and Export on the right,
-// the header and the Total row pinned while the rows scroll, every column sortable.
+// the header and the Total row pinned while the rows scroll, the first column pinned left, every column sortable.
 
 import { Box, Button, Flex, Input, Text } from '@chakra-ui/react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { FiArrowDown, FiArrowUp, FiDownload } from 'react-icons/fi';
+import { FiDownload } from 'react-icons/fi';
 import * as XLSX from 'xlsx';
 import { colors } from '@/constants/theme';
-import { byName } from '@/ui/byName';
+import { SortHeader } from '@/ui/table';
+import { isOthersName, sortRows, useTableSort } from '@/features/table/useTableSort';
 import { ACTIVE_ROW, useOpenedRow } from '@/features/detail';
 import { useRowWindow } from '@/features/rowWindow';
+import { rowClick } from '@/utils/rowClick';
 
 export interface DetailColumn<R> {
   key: string;
   header: string;
-  /** Text columns sit left and are searched; figures sit right and add up in the Total row. */
+  /** Text columns are searched; figures add up in the Total row. The first column is the row's name. */
   kind: 'text' | 'number';
   value: (r: R) => string | number;
   fmt?: (v: number) => string;
@@ -50,20 +52,15 @@ export function DetailTable<R>({
   const [query, setQuery] = useState('');
   const opened = useOpenedRow();
   const rowKey = (r: R) => columns.map((c) => String(c.value(r))).join('|');
-  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const { sort, bind } = useTableSort();
   const q = query.trim().toLowerCase();
   const texts = columns.filter((c) => c.kind === 'text');
 
   const shown = useMemo(() => {
     const list = q ? rows.filter((r) => texts.some((c) => String(c.value(r)).toLowerCase().includes(q))) : rows;
-    if (!sort) return list;
-    const col = columns.find((c) => c.key === sort.key);
+    const col = columns.find((c) => c.key === sort?.key);
     if (!col) return list;
-    return [...list].sort((a, b) => {
-      const x = col.value(a);
-      const y = col.value(b);
-      return (col.kind === 'number' ? Number(x) - Number(y) : byName(String(x), String(y))) * sort.dir;
-    });
+    return sortRows(list, sort, col.kind, col.value, (r) => isOthersName(String(columns[0].value(r))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, sort]);
   const win = useRowWindow(shown, shown);
@@ -75,10 +72,10 @@ export function DetailTable<R>({
     XLSX.utils.book_append_sheet(wb, ws, exportName.slice(0, 31));
     XLSX.writeFile(wb, `${exportName}.xlsx`);
   };
-  const toggleSort = (key: string, kind: DetailColumn<R>['kind']) =>
-    setSort((s) => (s?.key === key ? (s.dir === (kind === 'number' ? -1 : 1) ? { key, dir: s.dir === 1 ? -1 : 1 } : null) : { key, dir: kind === 'number' ? -1 : 1 }));
 
-  const th = { position: 'sticky' as const, top: 0, zIndex: 2, bg: colors.pageBg, px: 3, py: '8px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border, whiteSpace: 'nowrap' as const, cursor: 'pointer', userSelect: 'none' as const };
+  const th = { position: 'sticky' as const, top: 0, zIndex: 2, bg: colors.pageBg, px: 3, py: '8px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border, whiteSpace: 'nowrap' as const };
+  // The first column stays put while the figures scroll under it; its cells carry their row's opaque background.
+  const pinFirst = (i: number, z: number) => (i === 0 ? { left: 0, zIndex: z } : {});
   const tot = { position: 'sticky' as const, top: '35px', zIndex: 1, bg: colors.tableTotalStart, px: 3, py: '7px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border, whiteSpace: 'nowrap' as const, fontVariantNumeric: 'tabular-nums' };
 
   return (
@@ -101,20 +98,15 @@ export function DetailTable<R>({
         <Box as="table" w="100%" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
           <thead className="sp-th">
             <tr>
-              {columns.map((c) => (
-                <Box as="th" key={c.key} {...th} textAlign={c.kind === 'number' ? 'right' : 'left'} onClick={() => toggleSort(c.key, c.kind)} title="Sort">
-                  <Flex align="center" gap="4px" justify={c.kind === 'number' ? 'flex-end' : 'flex-start'}>
-                    {c.header}
-                    {sort?.key === c.key && (sort.dir === 1 ? <FiArrowUp size={12} /> : <FiArrowDown size={12} />)}
-                  </Flex>
-                </Box>
+              {columns.map((c, i) => (
+                <SortHeader key={c.key} {...th} {...pinFirst(i, 4)} {...bind(c.key, c.kind)} label={c.header} align={i === 0 ? 'start' : 'center'} />
               ))}
             </tr>
           </thead>
           <tbody>
             <tr>
               {columns.map((c, i) => (
-                <Box as="td" key={c.key} {...tot} textAlign={c.kind === 'number' ? 'right' : 'left'}>
+                <Box as="td" key={c.key} {...tot} {...pinFirst(i, 3)} textAlign={i === 0 ? 'left' : 'center'}>
                   {i === 0 ? 'Total' : totals[i] == null ? '' : (c.fmt ?? full)(totals[i] as number)}
                 </Box>
               ))}
@@ -134,7 +126,7 @@ export function DetailTable<R>({
                 key={ri}
                 cursor={opens ? 'pointer' : undefined}
                 _hover={{ '& td': { bg: opened.isActive(rowKey(r)) ? ACTIVE_ROW.bg : colors.hoverBg } }}
-                onClick={opens ? () => opened.open(rowKey(r), () => onRow!(r)) : undefined}
+                onClick={rowClick(opens && (() => opened.open(rowKey(r), () => onRow!(r))))}
                 css={opened.isActive(rowKey(r)) ? { '& td': { background: ACTIVE_ROW.bg }, '& td:first-of-type': { boxShadow: ACTIVE_ROW.boxShadow } } : undefined}
                 aria-current={opened.isActive(rowKey(r)) || undefined}
               >
@@ -148,7 +140,8 @@ export function DetailTable<R>({
                       px={3}
                       py="7px"
                       fontSize="13px"
-                      textAlign={num ? 'right' : 'left'}
+                      textAlign={i === 0 ? 'left' : 'center'}
+                      {...(i === 0 ? { position: 'sticky' as const, left: 0, zIndex: 1, bg: colors.cardBg } : {})}
                       fontVariantNumeric="tabular-nums"
                       whiteSpace="nowrap"
                       borderBottom="1px solid"

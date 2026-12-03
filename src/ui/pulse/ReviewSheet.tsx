@@ -6,10 +6,13 @@
 // figures already on the Pulse tab (no AI); every figure explains itself behind its ?.
 
 import { Box, Flex, Grid, Text } from '@chakra-ui/react';
+import { isFigure } from '@/utils/isFigure';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FiArrowUpRight, FiX } from 'react-icons/fi';
+import { FiX } from 'react-icons/fi';
 import { InfoTip } from '@/ui/overlay';
+import { SortHeader } from '@/ui/table';
+import { sortRows, useTableSort, type SortKind } from '@/features/table/useTableSort';
 import { AnimatedValue } from '@/ui/motion';
 import { colors, fmt1 } from '@/constants/theme';
 import type { HelpText } from '@/constants/help';
@@ -18,20 +21,21 @@ import { kpiThresholds, rag, riskRules, type Rag } from '@/features/kpiThreshold
 import { DASH, full, money, pct1 } from '@/features/format';
 import { useDetail } from '@/features/detail';
 import type { PulseModel } from '@/pages/PulsePage';
+import { rowClick } from '@/utils/rowClick';
 
 const h = (what: string, source: string): HelpText => ({ what, source });
 export const REVIEW_HELP = {
-  sheet: h('The supply chain in numbers: where it stands, what is short or long, what would fix it and what is missing.', 'The figures on the Pulse tab: /above-below-threshold, /service-measure, /dispatch-vs-order, /cover-days, /wip, /rpm, /rd-status.'),
-  service: h('Share of SKUs above their stock threshold.', 'SKUs above threshold ÷ all SKUs, from /above-below-threshold.'),
-  fill: h('Ordered quantity that was dispatched.', 'Σ delivered ÷ Σ ordered, from /dispatch-vs-order.'),
-  cover: h('Days the finished-goods stock lasts at the daily target, against the weighted benchmark.', '/cover-days/total; benchmark weighted by each class’s daily target.'),
-  wc: h('Cash in the supply chain at cost.', 'Finished goods (inv_val_efp) + WIP value + RMPM total value.'),
-  stock: h('Finished goods at cost against the right-sized stock: every class at its benchmark, and none below its threshold.', 'Right-sized = stock − excess above benchmark + what is needed to reach the threshold.'),
-  shortLong: h('Classes below their threshold (stock-out risk) and above their benchmark (excess).', 'Below: (threshold − cover days) × daily target, at cost. Above: (cover days − benchmark) × daily target, at cost.'),
-  fix: h('Release the excess and build the shortfall: what that does to working capital.', 'Excess and shortfall at cost, per class.'),
-  whatIf: h('Move the slider to hold every class at a share of its benchmark cover.', 'Σ benchmark × share × daily target × cost ÷ TP, per class with a benchmark; classes without one keep their stock.'),
-  checks: h('Risks the data shows, and gaps in the data.', 'Classes below threshold, channels below fill target, held RMPM, open production orders, silent distributors, stale data.'),
-  owners: h('Branches below the service target, biggest gap first.', 'Simple average of each branch’s class service levels, from /service-measure.'),
+  sheet: h('The supply chain in numbers: where it stands, what is short or long, and how to fix it.', 'Worked out from the Pulse tab’s figures: service, dispatch, cover days, WIP, RMPM and RD status.'),
+  service: h('The share of SKUs whose stock is above their threshold.', 'SKUs above threshold ÷ all SKUs.'),
+  fill: h('The share of ordered quantity that was dispatched.', 'Delivered quantity ÷ ordered quantity.'),
+  cover: h('Days the finished-goods stock lasts at the daily target, against the weighted benchmark.', 'Total cover days, against the benchmark weighted by each class’s daily target.'),
+  wc: h('Cash tied up in the supply chain, at cost.', 'Finished goods at cost + WIP value + RMPM value.'),
+  stock: h('Finished goods at cost against right-sized stock, with no class above benchmark or below threshold.', 'Right-sized = stock − excess above benchmark + what is needed to reach the threshold.'),
+  shortLong: h('Classes below their threshold (stock-out risk) and above their benchmark (excess).', 'Below: (threshold − cover days) × daily target. Above: (cover days − benchmark) × daily target. Both at cost.'),
+  fix: h('What releasing the excess and building the shortfall would do to working capital.', 'Excess and shortfall at cost, per class.'),
+  whatIf: h('What stock would be worth with every class held at a chosen share of its benchmark.', 'Per class with a benchmark: benchmark × share × daily target × cost ÷ TP; classes without one keep their stock.'),
+  checks: h('Risks the data shows, and gaps in the data itself.', 'Classes below threshold, channels below fill target, held RMPM, open production orders, silent distributors and stale data.'),
+  owners: h('Branches below the service target, biggest gap first.', 'Simple average of each branch’s class service levels.'),
 };
 
 const INK: Record<Rag, string> = { green: colors.good, amber: colors.warn, red: colors.bad };
@@ -177,7 +181,7 @@ function Body({ onClose, periodLabel, m }: { onClose: () => void; periodLabel: s
                   {pct1(rightSized > 0 ? (fg / rightSized) * 100 : null)}
                 </Text>
                 <Text fontSize="13px" fontWeight={600} color={over}>
-                  {fg >= rightSized ? `+${money(fg - rightSized)} Over Right-Sized` : `−${money(rightSized - fg)} Under Right-Sized`}
+                  {fg >= rightSized ? `${money(fg - rightSized)} Over Right-Sized` : `${money(rightSized - fg)} Under Right-Sized`}
                 </Text>
                 <Text fontSize="12px" color={colors.mutedText} ml="auto">
                   At Cost
@@ -198,8 +202,8 @@ function Body({ onClose, periodLabel, m }: { onClose: () => void; periodLabel: s
           {/* D. What would fix it */}
           <Card title="What Would Fix It" help={REVIEW_HELP.fix}>
             <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap={3} px={4} py={3}>
-              <Figure label="Release The Excess" value={`−${money(release)}`} sub={long.length ? long.slice(0, 3).map((c) => c.name).join(', ') : 'No Class Above Benchmark'} ink={colors.good} />
-              <Figure label="Build To Threshold" value={`+${money(build)}`} sub={short.length ? short.slice(0, 3).map((c) => c.name).join(', ') : 'No Class Below Threshold'} ink={short.length ? colors.bad : undefined} />
+              <Figure label="Release The Excess" value={money(release)} sub={long.length ? long.slice(0, 3).map((c) => c.name).join(', ') : 'No Class Above Benchmark'} ink={colors.good} />
+              <Figure label="Build To Threshold" value={money(build)} sub={short.length ? short.slice(0, 3).map((c) => c.name).join(', ') : 'No Class Below Threshold'} ink={short.length ? colors.bad : undefined} />
               <Figure label="Working Capital After" value={money(wcAfter)} sub={`${wcAfter <= working ? '−' : '+'}${money(Math.abs(working - wcAfter))} vs Now`} ink={wcAfter <= working ? colors.good : colors.bad} />
             </Grid>
             <Box px={4} py={3} borderTop="1px solid" borderColor={colors.sunkBg}>
@@ -229,7 +233,7 @@ function Body({ onClose, periodLabel, m }: { onClose: () => void; periodLabel: s
                   Finished goods at <b>{money(atShare)}</b> · working capital {money(working - fg + atShare)}
                 </Text>
                 <Text color={share == null ? colors.mutedText : atShare <= fg ? colors.good : colors.bad} fontWeight={600}>
-                  {share == null ? 'As Today' : atShare <= fg ? `−${money(fg - atShare)} Cash Freed` : `+${money(atShare - fg)} Cash Needed`}
+                  {share == null ? 'As Today' : atShare <= fg ? `${money(fg - atShare)} Cash Freed` : `${money(atShare - fg)} Cash Needed`}
                 </Text>
               </Flex>
             </Box>
@@ -301,7 +305,7 @@ function SideList({ title, ink: c, list, sum, refLabel, onOpen, divider }: { tit
             cursor="pointer"
             _hover={{ bg: colors.hoverBg }}
             title={`Open ${i.name}`}
-            onClick={() => onOpen(i.key)}
+            onClick={rowClick(() => onOpen(i.key))}
             fontVariantNumeric="tabular-nums"
           >
             <Text truncate color={colors.darkText}>
@@ -321,64 +325,88 @@ function SideList({ title, ink: c, list, sum, refLabel, onOpen, divider }: { tit
 }
 
 /** Every branch below the service target, biggest gap first, with its share of the total gap. */
-function LostTable({ rows, totalGap, target, onOpen }: { rows: { branch: string; avg: number; gap: number; weak: string[] }[]; totalGap: number; target: number; onOpen: (b: string) => void }) {
+type LostRow = { branch: string; avg: number; gap: number; weak: string[] };
+const LOST_COLS: { key: string; label: string; kind: SortKind; value: (r: LostRow) => string | number }[] = [
+  { key: 'branch', label: 'Branch', kind: 'text', value: (r) => r.branch },
+  { key: 'avg', label: 'Service', kind: 'number', value: (r) => r.avg },
+  { key: 'weak', label: 'Classes Below', kind: 'text', value: (r) => r.weak.join(', ') },
+  { key: 'gap', label: 'Gap', kind: 'number', value: (r) => r.gap },
+  { key: 'share', label: 'Share Of The Gap', kind: 'number', value: (r) => r.gap },
+];
+
+function LostTable({ rows: unsorted, totalGap, target, onOpen }: { rows: LostRow[]; totalGap: number; target: number; onOpen: (b: string) => void }) {
+  const { sort, bind } = useTableSort();
+  const rows = useMemo(() => {
+    const col = LOST_COLS.find((c) => c.key === sort?.key);
+    return col ? sortRows(unsorted, sort, col.kind, col.value) : unsorted;
+  }, [unsorted, sort]);
   if (rows.length === 0)
     return (
       <Text px={4} py={3} fontSize="13px" color={colors.mutedText}>
         Every branch is at or above the {target}% service target.
       </Text>
     );
-  const cols = 'minmax(0, 1.4fr) 72px 110px 72px minmax(0, 1.1fr) 28px';
-  const row = { templateColumns: cols, columnGap: 3, px: 4, alignItems: 'center', fontVariantNumeric: 'tabular-nums' } as const;
+  const cols = 'minmax(0, 1.4fr) 72px 110px 72px minmax(0, 1.1fr)';
+  // sp-pin keeps the Branch column in place if the figures ever outgrow the sheet; its row padding is 16px.
+  const row = { templateColumns: cols, columnGap: 3, px: 4, alignItems: 'center', fontVariantNumeric: 'tabular-nums', css: { '--pin-px': '16px' } } as const;
   const avg = rows.reduce((t, r) => t + r.avg, 0) / rows.length;
   return (
     <>
-      <Grid {...row} className="sp-th" py="7px" fontSize="13px" fontWeight={700} whiteSpace="nowrap" borderBottom="1px solid" borderColor={colors.border}>
-        <Text>Branch</Text>
-        <Text textAlign="right">Service</Text>
-        <Text>Classes Below</Text>
-        <Text textAlign="right">Gap</Text>
-        <Text>Share Of The Gap</Text>
-        <span />
+      <Grid {...row} className="sp-pin sp-th" py="7px" fontSize="13px" fontWeight={700} whiteSpace="nowrap" borderBottom="1px solid" borderColor={colors.border}>
+        {LOST_COLS.map((c, i) => (
+          <SortHeader as="div" key={c.key} {...bind(c.key, c.kind)} label={c.label} align={i === 0 ? 'start' : 'center'} />
+        ))}
       </Grid>
-      <Grid {...row} py="7px" fontSize="13px" fontWeight={700} bg={colors.pageBg} borderBottom="1px solid" borderColor={colors.border}>
+      <Grid {...row} className="sp-pin" py="7px" fontSize="13px" fontWeight={700} bg={colors.pageBg} borderBottom="1px solid" borderColor={colors.border}>
         <Text color={colors.darkText} truncate>
           Total · {rows.length} Branches
         </Text>
-        <Text textAlign="right" color={ink(rag(avg, 'serviceLevel'))}>
+        <Text textAlign="center" color={ink(rag(avg, 'serviceLevel'))}>
           {pct1(avg)}
         </Text>
         <span />
-        <Text textAlign="right" color={colors.bad}>
+        <Text textAlign="center" color={colors.bad}>
           {fmt1(totalGap / rows.length)} pts
         </Text>
-        <Text fontSize="12px" color={colors.mutedText}>
+        <Text fontSize="12px" color={colors.mutedText} textAlign="center">
           100%
         </Text>
-        <span />
       </Grid>
       {rows.map((r) => {
         const shareOf = totalGap > 0 ? (r.gap / totalGap) * 100 : 0;
         return (
-          <Grid key={r.branch} {...row} py="7px" fontSize="13px" borderBottom="1px solid" borderColor={colors.sunkBg}>
+          <Grid
+            key={r.branch}
+            {...row}
+            as="button"
+            w="100%"
+            textAlign="left"
+            title={`Open ${r.branch}`}
+            onClick={rowClick(() => onOpen(r.branch))}
+            cursor="pointer"
+            _hover={{ bg: colors.hoverBg }}
+            className="sp-pin"
+            py="7px"
+            fontSize="13px"
+            bg={colors.cardBg}
+            borderBottom="1px solid"
+            borderColor={colors.sunkBg}
+          >
             <Text truncate title={r.branch} color={colors.darkText}>
               {r.branch}
             </Text>
-            <Text textAlign="right" color={ink(rag(r.avg, 'serviceLevel'))} fontWeight={600}>
+            <Text textAlign="center" color={ink(rag(r.avg, 'serviceLevel'))} fontWeight={600}>
               {pct1(r.avg)}
             </Text>
-            <Text color={colors.bodyText} truncate>
+            <Text color={colors.bodyText} textAlign="center" truncate>
               {r.weak.length ? r.weak.join(', ') : DASH}
             </Text>
-            <Text textAlign="right" color={colors.darkText} fontWeight={600}>
+            <Text textAlign="center" color={colors.darkText} fontWeight={600}>
               {fmt1(r.gap)} pts
             </Text>
-            <Text fontSize="12px" color={colors.mutedText} textAlign="right">
+            <Text fontSize="12px" color={colors.mutedText} textAlign="center">
               {fmt1(shareOf)}%
             </Text>
-            <Box as="button" aria-label={`Open ${r.branch}`} title={`Open ${r.branch}`} onClick={() => onOpen(r.branch)} color={colors.brand} cursor="pointer" display="flex" justifyContent="center">
-              <FiArrowUpRight size={15} />
-            </Box>
           </Grid>
         );
       })}
@@ -396,12 +424,14 @@ function Stat({ label, value, sub, help, tone, valueInk }: { label: string; valu
         </Text>
         <Tip help={help} />
       </Flex>
-      <Text fontSize="20px" fontWeight={700} color={valueInk ?? colors.darkText} fontVariantNumeric="tabular-nums" lineHeight="1.3">
-        <AnimatedValue value={value} />
-      </Text>
-      <Text fontSize="11px" color={colors.mutedText} truncate title={sub}>
-        {sub}
-      </Text>
+      <Flex align="baseline" columnGap="8px" wrap="wrap">
+        <Text fontSize="20px" fontWeight={700} color={valueInk ?? colors.darkText} fontVariantNumeric="tabular-nums" lineHeight="1.3" whiteSpace="nowrap">
+          <AnimatedValue value={value} />
+        </Text>
+        <Text fontSize="14px" fontWeight={600} color={colors.mutedText} truncate title={sub} minW={0} flexBasis={isFigure(sub) ? undefined : '100%'}>
+          {sub}
+        </Text>
+      </Flex>
     </Box>
   );
 }
@@ -412,12 +442,14 @@ function Figure({ label, value, sub, ink: c }: { label: string; value: string; s
       <Text fontSize="12px" color={colors.mutedText} truncate>
         {label}
       </Text>
-      <Text fontSize="20px" fontWeight={700} lineHeight="1.3" fontVariantNumeric="tabular-nums" color={c ?? colors.darkText}>
-        {value}
-      </Text>
-      <Text fontSize="11px" color={colors.mutedText} truncate title={sub}>
-        {sub}
-      </Text>
+      <Flex align="baseline" columnGap="8px" wrap="wrap">
+        <Text fontSize="20px" fontWeight={700} lineHeight="1.3" fontVariantNumeric="tabular-nums" color={c ?? colors.darkText} whiteSpace="nowrap">
+          {value}
+        </Text>
+        <Text fontSize="14px" fontWeight={600} color={colors.mutedText} truncate title={sub} minW={0} flexBasis={isFigure(sub) ? undefined : '100%'}>
+          {sub}
+        </Text>
+      </Flex>
     </Box>
   );
 }

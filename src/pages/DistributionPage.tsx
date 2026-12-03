@@ -153,12 +153,15 @@ function RdList({ rows, where, loading }: { rows: RdStatusRow[]; where: (branch:
     header,
     width,
     levels,
+    kind: 'text',
+    sort: (_t, node) => text(rdOf(node), node),
     render: (_t, _all, bold, node) => <TextCell bold={bold}>{node ? text(rdOf(node), node) : ''}</TextCell>,
   });
   const numCol = (key: string, header: string, show: (t: Sums) => string, color?: (t: Sums, node?: GroupNode) => string | undefined): FigureColumn => ({
     key,
     header,
     width: 'minmax(110px, 1fr)',
+    sort: (t) => t[key] ?? 0,
     render: (t, _all, bold, node) => (
       <FigureCell bold={bold} color={color?.(t, node)}>
         {show(t)}
@@ -198,6 +201,7 @@ function RdList({ rows, where, loading }: { rows: RdStatusRow[]; where: (branch:
           header: 'Days Difference',
           width: 'minmax(110px, 1fr)',
           levels: ['rd'],
+          sort: (t, node) => (node.level === 'rd' ? t.days ?? 0 : null),
           render: (t, _all, bold, node) => (
             <FigureCell bold={bold} color={node?.level === 'rd' ? ink(rag(t.days ?? 0, 'staleRdDays')) : undefined}>
               {node?.level === 'rd' ? String(t.days ?? 0) : ''}

@@ -1,13 +1,17 @@
 // Ported from Sales Pulse 2.0 (dsr-fe src/components/national/GroupSheets.tsx), 19 Nov 2026,
 // without the daily sales chart of the last level.
 import { Box, Flex, Grid, HStack, Input, Text } from '@chakra-ui/react';
+import { isFigure } from '@/utils/isFigure';
 import { Fragment, useState, type ReactNode } from 'react';
-import { FiArrowLeft, FiArrowUpRight, FiX } from 'react-icons/fi';
+import { FiArrowLeft, FiX } from 'react-icons/fi';
 import { SheetStack } from '@/ui/drill/SheetStack';
 import { colors } from '@/constants/theme';
 import { nodeKey, type FigureColumn, type GroupKpi, type GroupNode, type Sums } from './GroupedTable';
 import { AnimatedValue } from '@/ui/motion';
 import { useRowWindow } from '@/features/rowWindow';
+import { SortHeader } from '@/ui/table';
+import { isOthersName, sortRows, TITLE_COLUMN, useTableSort } from '@/features/table/useTableSort';
+import { rowClick } from '@/utils/rowClick';
 
 /**
  * The grouped tables' deeper levels, in the same stacked right-hand sheets as
@@ -86,15 +90,24 @@ function GroupSheet({
   // The last level (SKUs): the group's daily chart above the list.
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const shown = q
+  const found = q
     ? node.children.filter((c) => `${c.name} ${c.code ?? ''}`.toLowerCase().includes(q))
     : node.children;
-  const win = useRowWindow(shown, `${node.id}|${q}`);
   // The sheet is narrower than the page: the name column gives way first.
   // The columns that mean something for this sheet's rows (see FigureColumn.levels).
   const childLevel = node.children[0]?.level;
   const cols = columns.filter((c) => !c.levels || (childLevel != null && c.levels.includes(childLevel)));
-  const template = `minmax(170px, 1.6fr) ${cols.map((c) => c.width).join(' ')} 22px`;
+  // Sorted before the 50-row window, so scrolling for more shows the next rows in that order.
+  const { sort, bind } = useTableSort();
+  const sortCol = cols.find((c) => c.key === sort?.key);
+  const shown =
+    sort?.key === TITLE_COLUMN
+      ? sortRows(found, sort, 'text', (c) => c.name, (c) => isOthersName(c.name))
+      : sortCol
+        ? sortRows(found, sort, sortCol.kind ?? 'number', (c) => sortCol.sort(c.sums, c), (c) => isOthersName(c.name))
+        : found;
+  const win = useRowWindow(shown, `${node.id}|${q}|${sort?.key}|${sort?.dir}`);
+  const template = `minmax(170px, 1.6fr) ${cols.map((c) => c.width).join(' ')}`;
   const trail = [...ancestors, ...path.slice(0, depth + 1)];
 
   return (
@@ -184,7 +197,7 @@ function GroupSheet({
             flexShrink={0}
             title="Daily sales, breakdowns and diagnosis for this group"
           >
-            Details <FiArrowUpRight size={13} />
+            Details
           </Box>
         )}
         <IconButton label={path.length > 1 ? 'Close all' : 'Close'} onClick={onClose} muted>
@@ -240,16 +253,11 @@ function GroupSheet({
                   top={0}
                   zIndex={2}
                 >
-                  <Text fontSize="12px" fontWeight={700} color={colors.darkText} whiteSpace="nowrap">
-                    {childLabel}
-                  </Text>
+                  <SortHeader as="div" {...bind(TITLE_COLUMN, 'text')} label={childLabel} align="start" fontSize="12px" />
                   {cols.map((c) => (
                     // The sheet is narrower than the page: a long header wraps rather than run into the next.
-                    <Text key={c.key} fontSize="12px" fontWeight={700} color={colors.darkText} textAlign="center" lineHeight="1.25">
-                      {c.header}
-                    </Text>
+                    <SortHeader as="div" key={c.key} {...bind(c.key, c.kind ?? 'number')} label={c.header} fontSize="12px" lineHeight="1.25" whiteSpace="normal" />
                   ))}
-                  <span />
                 </Grid>
                 <Grid
                   className="sp-pin"
@@ -272,7 +280,6 @@ function GroupSheet({
                   {cols.map((c) => (
                     <Fragment key={c.key}>{c.render(node.sums, node.sums, true)}</Fragment>
                   ))}
-                  <span />
                 </Grid>
                 {shown.length === 0 ? (
                   <Text p={6} textAlign="center" fontSize="13px" color={colors.mutedText}>
@@ -290,7 +297,7 @@ function GroupSheet({
                       <Grid
                         key={c.id}
                         as={open ? 'button' : 'div'}
-                        onClick={open}
+                        onClick={rowClick(open)}
                         className="sp-pin"
                         w="100%"
                         templateColumns={template}
@@ -329,7 +336,6 @@ function GroupSheet({
                         {cols.map((col) => (
                           <Fragment key={col.key}>{col.render(c.sums, node.sums, false, c)}</Fragment>
                         ))}
-                        <Box />
                       </Grid>
                     );
                   })
@@ -372,14 +378,16 @@ function Kpi({ label, value, note }: GroupKpi) {
       >
         {label}
       </Text>
-      <Text fontSize="22px" fontWeight={700} color={colors.darkText} lineHeight="1.25" fontVariantNumeric="tabular-nums">
-        <AnimatedValue value={value} />
-      </Text>
-      {note && (
-        <Text fontSize="12px" color={colors.mutedText} mt="2px" lineClamp={2}>
-          {note}
+      <Flex align="baseline" columnGap="8px" wrap="wrap">
+        <Text fontSize="22px" fontWeight={700} color={colors.darkText} lineHeight="1.25" fontVariantNumeric="tabular-nums" whiteSpace="nowrap">
+          <AnimatedValue value={value} />
         </Text>
-      )}
+        {note && (
+          <Text fontSize="14px" fontWeight={600} color={colors.mutedText} lineClamp={2} minW={0} flexBasis={isFigure(note) ? undefined : '100%'}>
+            {note}
+          </Text>
+        )}
+      </Flex>
     </Box>
   );
 }

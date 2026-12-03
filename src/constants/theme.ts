@@ -202,7 +202,12 @@ const svgTextCss = ['9', '10', '11', '12', '13', '14', '16']
 // the edge. isolation keeps each row's pinned cell under the sticky header and
 // Total rows. That cell covers the row's left edge, so a selected row's bar
 // (aria-current, inset box-shadow on the row) is drawn on the cell as well.
-const tableCss = `.sp-pin{isolation:isolate}
+// Anything clickable shows the hand (zero specificity: a component's own cursor still wins); disabled shows not-allowed.
+const tableCss = `:where(button,[role=button],[role=tab],[role=radio],[role=checkbox],[role=switch],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=columnheader][tabindex],[role=link],a[href],summary,select,label:has(input),input[type=checkbox],input[type=radio],input[type=range],input[type=file],input[type=color]){cursor:pointer}
+:where(button,input,select,[role=button],[role=tab],[role=option],[role=menuitemradio])[disabled],:where([aria-disabled=true]){cursor:not-allowed}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;margin:0;flex-shrink:0;accent-color:var(--sp-brand)}
+@media (pointer:coarse){input[type=checkbox],input[type=radio]{width:22px;height:22px}}
+.sp-pin{isolation:isolate}
 .sp-pin>:first-child{position:sticky;left:0;z-index:1;background:inherit;margin-left:calc(-1 * var(--pin-px,12px));border-left:var(--pin-px,12px) solid transparent}
 .sp-pin[aria-current]>:first-child{background-image:linear-gradient(${v('brand')},${v('brand')});background-size:3px 100%;background-repeat:no-repeat;background-origin:border-box}
 .sp-th,thead.sp-th th{background:${v('tableHead')}!important;border-bottom:2px solid ${v('tableHeadLine')}!important}

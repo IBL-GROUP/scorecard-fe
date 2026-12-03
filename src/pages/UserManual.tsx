@@ -240,7 +240,7 @@ export default function UserManual() {
       <div className="manual-shell">
         <nav className="manual-rail" aria-label="Contents">
           <div className="manual-search">
-            <label htmlFor="manual-q">Find A Field</label>
+            <label htmlFor="manual-q">Find a Field</label>
             <input
               id="manual-q"
               type="search"

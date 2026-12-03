@@ -20,6 +20,8 @@ import { Segmented } from '@/ui/segmented';
 import { HighlightCard, HighlightGrid } from '@/ui/highlights';
 import { ClassBadge, ClassMark } from '@/ui/class-badge';
 import { MatrixTable } from '@/ui/matrix';
+import { SortHeader } from '@/ui/table';
+import { isOthersName, sortRows, TITLE_COLUMN, useTableSort } from '@/features/table/useTableSort';
 import { RowBars } from '@/ui/row-bars';
 import { CardState } from '@/components/card-state';
 import { colors } from '@/constants/theme';
@@ -33,6 +35,7 @@ import { DASH, change, days, full, pct1, pkr } from '@/features/format';
 import { useStore } from '@/features/store';
 import { ACTIVE_ROW, useDetail, useOpenedRow } from '@/features/detail';
 import { useFitScreen } from '@/features/fit';
+import { rowClick } from '@/utils/rowClick';
 
 // Every classification is listed, DC included (user, 26 Nov 2026); Other only when it holds something.
 const CLASSES = [...ALL_CLASSES, 'Others'] as const;
@@ -338,9 +341,10 @@ function InventoryDaysCard({
   const [depth, setDepth] = useState(1);
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
+  const { sort, bind } = useTableSort();
   const q = query.trim().toLowerCase();
   // While searching, only the matching SKUs, every class open.
-  const shown = q ? classes.map((c) => ({ ...c, skus: c.skus.filter((k) => k.sku.toLowerCase().includes(q)) })).filter((c) => c.skus.length) : classes;
+  const found = q ? classes.map((c) => ({ ...c, skus: c.skus.filter((k) => k.sku.toLowerCase().includes(q)) })).filter((c) => c.skus.length) : classes;
   const isOpenCls = (c: string) => !!q || (depth === 1) !== flipped.has(c);
   // Every SKU, ungrouped, as Sales Pulse's Export.
   const exportRows = () => {
@@ -353,6 +357,16 @@ function InventoryDaysCard({
   };
   const n = INV_BRANCHES.length;
   const avg = (vals: number[]) => vals.reduce((t, v) => t + v, 0) / n;
+  // A class row and its SKUs sort by the same column: the name, a branch's days, or the row's average.
+  const column = sort?.key === TITLE_COLUMN ? -1 : INV_BRANCHES.findIndex((b) => b.key === sort?.key);
+  const figureOf = (vals: number[]) => (sort?.key === 'total' ? avg(vals) : vals[column]);
+  const byColumn = <T extends { vals: number[] }>(list: T[], name: (r: T) => string, isLast?: (r: T) => boolean) =>
+    !sort || (sort.key !== TITLE_COLUMN && sort.key !== 'total' && column < 0)
+      ? list
+      : sort.key === TITLE_COLUMN
+        ? sortRows(list, sort, 'text', name, isLast)
+        : sortRows(list, sort, 'number', (r) => figureOf(r.vals), isLast);
+  const shown = byColumn(found, (c) => c.cls, (c) => isOthersName(c.cls));
   const abc = classes.filter((c) => c.cls !== 'Others');
   const totalVals = INV_BRANCHES.map((_, i) => (abc.length ? abc.reduce((t, c) => t + c.vals[i], 0) / abc.length : 0));
   const toggle = (c: string) =>
@@ -420,17 +434,11 @@ function InventoryDaysCard({
           <Box as="table" w="100%" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
             <thead className="sp-th">
               <tr>
-                <Box as="th" {...th} {...first} zIndex={3}>
-                  Class
-                </Box>
+                <SortHeader {...th} {...first} zIndex={3} {...bind(TITLE_COLUMN, 'text')} label="Class" align="start" />
                 {INV_BRANCHES.map((b) => (
-                  <Box as="th" key={b.key} {...th}>
-                    {b.label}
-                  </Box>
+                  <SortHeader key={b.key} {...th} {...bind(b.key, 'number')} label={b.label} />
                 ))}
-                <Box as="th" {...th} {...last} zIndex={3}>
-                  Total
-                </Box>
+                <SortHeader {...th} {...last} zIndex={3} {...bind('total', 'number')} label="Total" />
               </tr>
             </thead>
             <tbody>
@@ -451,7 +459,7 @@ function InventoryDaysCard({
                 const isOpen = isOpenCls(c.cls);
                 return (
                   <Fragment key={c.cls}>
-                    <Box as="tr" cursor="pointer" onClick={() => toggle(c.cls)} _hover={{ '& td': { bg: colors.hoverBg } }}>
+                    <Box as="tr" cursor="pointer" onClick={rowClick(() => toggle(c.cls))} _hover={{ '& td': { bg: colors.hoverBg } }}>
                       <Box as="td" {...cell} {...first} {...pin} zIndex={2} bg={colors.pageBg} fontWeight={600} color={colors.darkText}>
                         <Flex align="center" gap={2}>
                           {isOpen ? <FiChevronDown size={14} /> : <FiChevronRight size={14} />}
@@ -471,15 +479,13 @@ function InventoryDaysCard({
                       </Box>
                     </Box>
                     {isOpen &&
-                      [...c.skus]
-                        .sort((a, b) => a.sku.localeCompare(b.sku))
-                        .map((k, ki) => (
+                      (sort ? byColumn(c.skus, (k) => k.sku) : [...c.skus].sort((a, b) => a.sku.localeCompare(b.sku))).map((k, ki) => (
                           // An SKU name can repeat within a class (one row per item code): keyed by position too.
                           <Box
                             as="tr"
                             key={`${k.sku}-${ki}`}
                             cursor="pointer"
-                            onClick={() => opened.open(`${c.cls}|${k.sku}`, () => onSku(k.sku))}
+                            onClick={rowClick(() => opened.open(`${c.cls}|${k.sku}`, () => onSku(k.sku)))}
                             _hover={{ '& td': { bg: colors.hoverBg } }}
                             css={opened.isActive(`${c.cls}|${k.sku}`) ? { '& td': { background: ACTIVE_ROW.bg }, '& td:first-of-type': { boxShadow: ACTIVE_ROW.boxShadow, fontWeight: 600 } } : undefined}
                             aria-current={opened.isActive(`${c.cls}|${k.sku}`) || undefined}
