@@ -168,8 +168,13 @@ export function monthKeyFromLabel(label: string): string {
   return m && i >= 0 ? `${m[2]}-${pad(i + 1)}` : label.trim();
 }
 
-export const monthLabel = (ym: string, style: 'long' | 'short' = 'short') =>
-  new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-US', { month: style, year: style === 'long' ? 'numeric' : '2-digit' });
+/** "2026-09" → "Sept '26", as Sales Pulse's charts name a month (long: "September 2026"). */
+export const monthLabel = (ym: string, style: 'long' | 'short' = 'short') => {
+  const d = new Date(`${ym}-01T00:00:00`);
+  return style === 'long'
+    ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    : `${d.toLocaleDateString('en-GB', { month: 'short' })} '${String(d.getFullYear()).slice(2)}`;
+};
 
 export function rangeLabel(w: Window): string {
   const f = (s: string) => parse(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -177,14 +182,14 @@ export function rangeLabel(w: Window): string {
 }
 
 /**
- * The month(s) a window covers, as the Sales Pulse 2.0 period button names
- * them (FR-EXEC-043): "Nov 2026", "Oct–Nov 2026", "Dec 2025–Jan 2026".
+ * The month(s) a window covers, as Sales Pulse 2.0's charts and tables name
+ * them (its monthTag): "Nov '26", "Oct–Nov '26", "Dec '25–Jan '26".
  */
 export function periodTag(w: Window): string {
   const mon = (s: string) => parse(s).toLocaleDateString('en-GB', { month: 'short' });
-  const year = (s: string) => s.slice(0, 4);
+  const year = (s: string) => `'${s.slice(2, 4)}`;
   if (w.start.slice(0, 7) === w.end.slice(0, 7)) return `${mon(w.end)} ${year(w.end)}`;
-  if (year(w.start) === year(w.end)) return `${mon(w.start)}–${mon(w.end)} ${year(w.end)}`;
+  if (w.start.slice(0, 4) === w.end.slice(0, 4)) return `${mon(w.start)}–${mon(w.end)} ${year(w.end)}`;
   return `${mon(w.start)} ${year(w.start)}–${mon(w.end)} ${year(w.end)}`;
 }
 

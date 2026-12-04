@@ -215,9 +215,9 @@ function ClassHistoryChart({ history, onPick }: { history: ReturnType<typeof cla
       data={data}
       xKey="name"
       bars={[
-        { key: m0, label: monthLabel(m0, 'long'), color: colors.borderStrong },
-        { key: m1, label: monthLabel(m1, 'long'), color: colors.prior },
-        { key: m2, label: monthLabel(m2, 'long'), color: colors.current },
+        { key: m0, label: monthLabel(m0), color: colors.borderStrong },
+        { key: m1, label: monthLabel(m1), color: colors.prior },
+        { key: m2, label: monthLabel(m2), color: colors.current },
       ]}
       compact
       showLabels

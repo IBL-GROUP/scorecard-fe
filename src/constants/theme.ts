@@ -223,7 +223,17 @@ html.dark .sp-tint{background:linear-gradient(135deg,color-mix(in srgb,var(--acc
 // Focus: nothing after a mouse click; a thin Cobalt ring when moving by keyboard.
 const focusCss = `*:focus:not(:focus-visible),input:focus,textarea:focus,select:focus,[aria-haspopup]:focus{outline:none!important}:focus-visible:not(input,textarea,select,[aria-haspopup]){outline:2px solid ${v('brand')}!important;outline-offset:2px}`;
 
-export const themeCss = baseCss + motionCss + svgTextCss + tableCss + cardCss + focusCss;
+// One scrollbar everywhere (lists, menus, sheets, tables), as the e-detailing
+// admin: slim, rounded, no arrows, brand while dragged (user, 4 Dec 2026).
+const scrollbarCss = `@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--sp-muted-text) 45%,transparent) transparent}}
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background-color:var(--sp-border-strong);border-radius:999px;border:2px solid transparent;background-clip:padding-box;min-height:32px}
+*::-webkit-scrollbar-thumb:hover{background-color:var(--sp-muted-text)}
+*::-webkit-scrollbar-thumb:active{background-color:var(--sp-brand)}
+*::-webkit-scrollbar-button{display:none;width:0;height:0}
+*::-webkit-scrollbar-corner{background:transparent}`;
+export const themeCss = baseCss + motionCss + svgTextCss + tableCss + cardCss + focusCss + scrollbarCss;
 
 export const colors = {
   brand: v('brand'),
