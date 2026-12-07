@@ -2,6 +2,7 @@ import { Box } from '@chakra-ui/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { FiChevronDown } from 'react-icons/fi';
+import { fixedScale } from '@/features/screen/screenMode';
 import { colors } from '@/constants/theme';
 
 /**
@@ -123,7 +124,9 @@ export function MoreMenu({
   const toggle = () => {
     if (at) return setAt(null);
     const r = btnRef.current?.getBoundingClientRect();
-    if (r) setAt({ top: r.bottom + 4, right: window.innerWidth - r.right });
+    // Measured pixels back into the page's (zoomed on the wall screen).
+    const s = fixedScale();
+    if (r) setAt({ top: (r.bottom + 4) / s, right: (window.innerWidth - r.right) / s });
   };
 
   return (

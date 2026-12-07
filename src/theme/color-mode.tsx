@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
+import { SCREEN_MODE } from "@/features/screen/screenMode"
 
 type ColorMode = "light" | "dark"
 
@@ -14,6 +15,8 @@ const ColorModeContext = createContext<ColorModeContextType | null>(null)
 
 export function ColorModeProvider({ children }: { children: ReactNode }) {
     const [colorMode, setColorModeState] = useState<ColorMode>(() => {
+        // The wall screen (?screen=1) is always light, as designed (user, 7 Dec 2026).
+        if (SCREEN_MODE) return "light"
         if (typeof window !== "undefined") {
             try {
                 const stored = localStorage.getItem("chakra-ui-color-mode")
@@ -28,7 +31,8 @@ export function ColorModeProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         try {
-            localStorage.setItem("chakra-ui-color-mode", colorMode)
+            // The screen's fixed light mode is not this browser's own choice.
+            if (!SCREEN_MODE) localStorage.setItem("chakra-ui-color-mode", colorMode)
         } catch {
             /* ignore */
         }

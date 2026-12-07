@@ -192,3 +192,34 @@ export function getSessionUser(): SessionUser | null {
 
   return { userName: payload.user_name, email: payload.email_id ?? null };
 }
+
+/** Milliseconds until the token in this tab expires (0 when there is none). */
+export function sessionTimeLeft(): number {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  const exp = token ? decodeTokenPayload(token)?.exp : undefined;
+  return exp ? Math.max(0, exp * 1000 - Date.now()) : 0;
+}
+
+/**
+ * Swaps the still-valid token for a fresh one (authenticator POST
+ * /auth/refresh). Used by the wall screen (?screen=1) so it never drops to the
+ * sign-in page; false when the account was made inactive or the call failed.
+ */
+export async function renewSession(): Promise<boolean> {
+  const token = getToken();
+  if (!token) return false;
+  try {
+    const response = await fetch(`${AUTH_API_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return false;
+    const data = await response.json();
+    if (!data?.token) return false;
+    sessionStorage.setItem(TOKEN_KEY, data.token);
+    return true;
+  } catch (error) {
+    console.error('[session] renewal failed', error);
+    return false;
+  }
+}

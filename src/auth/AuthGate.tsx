@@ -13,7 +13,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { FiLock } from 'react-icons/fi';
 import { colors } from '@/constants/theme';
 import { BrandLoader } from '@/components/brand';
-import { hasValidSession, joinPortalPath, redeemTicketFromUrl, redirectToPortal } from '@/utils/session';
+import { hasValidSession, joinPortalPath, redeemTicketFromUrl, redirectToPortal, renewSession, sessionTimeLeft } from '@/utils/session';
+import { SCREEN_MODE } from '@/features/screen/screenMode';
 import { usePermissions } from '@/api/permissions';
 import { startUsageTracking } from '@/features/usage';
 
@@ -47,9 +48,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (state !== 'allowed') return;
-    const stop = startUsageTracking();
+    // A wall screen (?screen=1) runs all day, so it is not counted as anyone's usage.
+    const stop = SCREEN_MODE ? () => undefined : startUsageTracking();
     // The token can expire while the tab is open: bounce instead of firing 401s.
+    // The wall screen instead renews its token in the token's last 6 hours, so
+    // it stays signed in for as long as the account stays active.
     const recheck = () => {
+      if (SCREEN_MODE && hasValidSession() && sessionTimeLeft() < 6 * 3_600_000) {
+        void renewSession();
+        return;
+      }
       if (!hasValidSession()) redirectToPortal();
     };
     const id = window.setInterval(recheck, 60_000);

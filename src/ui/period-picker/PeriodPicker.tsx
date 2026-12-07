@@ -12,7 +12,7 @@ import { setPeriodNames } from '@/ui/overlay';
 // pick mode, because this dashboard reads multi-month windows (rule F1); FY
 // stays off (no fiscal-year rule is defined here); the comparison hints use
 // Supply Chain's own windows (rule F2); and the comparison can be switched
-// off as a whole (compareEnabled), leaving its choices visible but disabled.
+// off as a whole (compareEnabled), which leaves Compare With out.
 
 /** Previous period / same period last year; both may be on (Sales Pulse), Supply Chain uses one. */
 export type CompareMode = 'previous' | 'off';
@@ -165,15 +165,17 @@ export interface PeriodPickerProps {
   value: PeriodValue;
   /** Apply: the chosen period and comparison. */
   onApply: (v: PeriodValue) => void;
-  /** Off: the comparison choices are shown but cannot be picked, and "No comparison" is on. */
+  /** Off: there is nothing to compare with, so Compare With is left out and "No comparison" applies. */
   compareEnabled?: boolean;
+  /** Leaves out Compare With even when comparisons are on (the wall screen). */
+  hideCompare?: boolean;
   /** Days in the applied month that have sales, shown as dots. */
   dataDays?: Set<string>;
   /** Last day with data; month-to-date ends here. */
   dataAsOf?: string;
 }
 
-export function PeriodPicker({ value, onApply, compareEnabled = true, dataDays, dataAsOf }: PeriodPickerProps) {
+export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompare = false, dataDays, dataAsOf }: PeriodPickerProps) {
   const selectedStartDate = value.start;
   const selectedEndDate = value.end;
   const selectedMonth = monthOf(value.start);
@@ -384,7 +386,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, dataDays, 
           borderRadius="8px"
           boxShadow="0 16px 40px rgba(22,22,49,.18)"
         >
-          <Grid templateColumns={{ base: '1fr', md: '188px minmax(0, 1fr) 232px' }}>
+          <Grid templateColumns={{ base: '1fr', md: compareEnabled && !hideCompare ? '188px minmax(0, 1fr) 232px' : '188px minmax(0, 1fr)' }}>
             {/* Presets */}
             <Flex direction="column" gap="2px" px={3} py={5} borderRight={{ md: '1px solid' }} borderColor={colors.sunkBg}>
               <SectionLabel>Quick picks</SectionLabel>
@@ -634,7 +636,9 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, dataDays, 
               </Flex>
             </Box>
 
-            {/* Compare B */}
+            {/* Compare B: left out where there is nothing to compare with (the wall screen;
+                Supply Chain while comparisons are off) (user, 7 Dec 2026). */}
+            {compareEnabled && !hideCompare && (
             <Flex direction="column" px={5} py={5} gap={3} borderLeft={{ md: '1px solid' }} borderColor={colors.sunkBg}>
               <HStack gap={2} mb={1}>
                 <Badge tone="b" />
@@ -669,6 +673,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, dataDays, 
                 }}
               />
             </Flex>
+            )}
           </Grid>
 
           {/* Footer */}

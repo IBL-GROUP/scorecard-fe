@@ -198,7 +198,9 @@ function Rows({ head, rows, total, noTotal }: { head: string[]; rows: { cells: R
                   borderBottom="1px solid"
                   borderColor={colors.sunkBg}
                   textAlign={i === 0 ? 'left' : 'center'}
-                  {...(i === 0 ? { ...pin, zIndex: 1, bg: colors.cardBg } : {})}
+                  // Every cell opaque, not just the pinned name: the card's tint showed through the rest of the row.
+                  bg={colors.cardBg}
+                  {...(i === 0 ? { ...pin, zIndex: 1 } : {})}
                   color={i === 0 ? (r.onClick ? colors.brand : colors.darkText) : colors.bodyText}
                   fontWeight={i === 0 ? 500 : 400}
                   fontVariantNumeric="tabular-nums"

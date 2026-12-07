@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { createPortal } from 'react-dom';
 import { FiX } from 'react-icons/fi';
 import { colors } from '@/constants/theme';
+import { fixedScale } from '@/features/screen/screenMode';
 import type { HelpText } from '@/ui/help';
 
 /** True inside an expanded chart: charts grow and show every row. */
@@ -138,10 +139,12 @@ export function InfoTip({ text, help, size = 15 }: { text?: ReactNode; help?: He
     if (!r) return;
     if (closeOpenTip && closeOpenTip !== close) closeOpenTip();
     closeOpenTip = close;
-    const left = Math.min(Math.max(8, r.right - W), window.innerWidth - W - 8);
+    // Worked out in measured pixels, then put back into the page's (zoomed on the wall screen).
+    const s = fixedScale();
+    const left = Math.min(Math.max(8, r.right - W * s), window.innerWidth - W * s - 8);
     const below = r.bottom + 8;
-    const top = below + 170 > window.innerHeight ? Math.max(8, r.top - 8 - 160) : below;
-    setPos({ top, left });
+    const top = below + 170 * s > window.innerHeight ? Math.max(8, r.top - 8 - 160 * s) : below;
+    setPos({ top: top / s, left: left / s });
   };
 
   useEffect(() => {

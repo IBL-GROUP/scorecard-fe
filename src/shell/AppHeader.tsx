@@ -4,7 +4,7 @@
 // the user menu. Tabs keep their tab roles for keyboard and screen readers.
 
 import { Box, Flex, Text } from '@chakra-ui/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FiActivity, FiBookOpen, FiDatabase, FiGrid, FiMoon, FiPackage, FiSun, FiTruck } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
 import { Logo } from '@/components/brand';
@@ -230,6 +230,38 @@ export function AppHeader({
         {methodsOpen && <MethodsOverlay tabs={tabs.map((t) => t.key)} onClose={() => setMethodsOpen(false)} />}
         <ThemeToggle />
         <UserMenu />
+      </Flex>
+    </Flex>
+  );
+}
+
+/**
+ * The wall screen's menu (?screen=1): the same bar with the logo and product
+ * name, then only the period picker; no version badge, stock date, tab name, tabs, "How we
+ * calculate", theme switch or user menu (user, 7 Dec 2026).
+ */
+export function ScreenHeader({ period }: { period: ReactNode }) {
+  return (
+    <Flex
+      as="header"
+      align="center"
+      h="54px"
+      px={4}
+      gap="10px"
+      bg={colors.navbarBg}
+      color={colors.midnight}
+      borderTop={`3px solid ${colors.brand}`}
+      borderBottom="1px solid"
+      borderColor={colors.border}
+    >
+      <Logo height={24} />
+      <Box w="1px" h="22px" bg={colors.border} mx="2px" />
+      <Text fontSize="16px" fontWeight={700} whiteSpace="nowrap" color={colors.midnight}>
+        Supply Chain Pulse
+      </Text>
+      {/* No version badge, stock date or tab name on the screen, as on Sales Pulse's (user, 7 Dec 2026). */}
+      <Flex align="center" gap={4} ml="auto" flexShrink={0}>
+        {period}
       </Flex>
     </Flex>
   );

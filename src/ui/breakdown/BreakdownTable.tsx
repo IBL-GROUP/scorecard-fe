@@ -49,12 +49,19 @@ export interface BreakdownTableProps {
   priorLabel?: string;
   /** Shows last year's sales in a column of its own, headed with this ("Oct '25"). */
   lyLabel?: string;
+  /** Heads the growth column ("GOLM" on the wall screen) instead of "Growth". */
+  growthLabel?: string;
+  /** A bar beside each row's contribution %, in barColor(name) or the sales colour. */
+  shareBar?: boolean;
+  barColor?: (name: string) => string;
   /** Shows each row's count in a column of its own, headed with this ("SKUs"). */
   countLabel?: string;
   /** A marker before a row's name (Supply Chain: the 1.0 class badge); not on the Total. */
   nameMark?: (name: string) => ReactNode;
   /** Hides the Share column (default shown), for a narrow card where it adds little. */
   showShare?: boolean;
+  /** Heads the name column ("Class") instead of "Name". */
+  nameLabel?: string;
 }
 
 const UNMAPPED = 'Other / Unmapped';
@@ -72,9 +79,13 @@ export function BreakdownTable({
   saleLabel,
   priorLabel,
   lyLabel,
+  growthLabel = 'Growth',
+  shareBar = false,
+  barColor,
   countLabel,
   nameMark,
   showShare = true,
+  nameLabel = 'Name',
 }: BreakdownTableProps) {
   const { sort, bind } = useTableSort();
   const opened = useOpenedRow();
@@ -136,7 +147,7 @@ export function BreakdownTable({
 
   // Wide enough for each heading on one line ("Sept '26" + help icon).
   const cols: { key: SortKey; label: string; align: 'start' | 'center'; show: boolean; w?: string }[] = [
-    { key: 'name', label: 'Name', align: 'start', show: true },
+    { key: 'name', label: nameLabel, align: 'start', show: true },
     { key: 'count', label: countLabel ?? '', align: 'center', show: !!countLabel, w: '64px' },
     // Periods oldest first: last year, last month, then the selected period (user, 24 Nov 2026).
     { key: 'ly', label: lyLabel ?? '', align: 'center', show: !!lyLabel, w: '92px' },
@@ -144,8 +155,8 @@ export function BreakdownTable({
     { key: 'sale', label: saleLabel ?? 'Sales', align: 'center', show: true, w: '92px' },
     { key: 'target', label: targetLabel, align: 'center', show: showTarget, w: '84px' },
     { key: 'ach', label: 'Ach %', align: 'center', show: showTarget, w: '72px' },
-    { key: 'share', label: 'Contribution', align: 'center', show: showShare, w: '92px' },
-    { key: 'growth', label: 'Growth', align: 'center', show: showGrowth, w: '74px' },
+    { key: 'share', label: 'Contribution', align: 'center', show: showShare, w: shareBar ? 'minmax(150px, 1.4fr)' : '92px' },
+    { key: 'growth', label: growthLabel, align: 'center', show: showGrowth, w: '74px' },
   ];
   const visible = cols.filter((c) => c.show);
   const template = visible.map((c) => c.w ?? 'minmax(96px, 1fr)').join(' ');
@@ -227,6 +238,17 @@ export function BreakdownTable({
           );
         }
         case 'share':
+          if (shareBar && !isTotal)
+            return (
+              <Box key={c.key} {...base} display="flex" alignItems="center" gap="8px">
+                <Box as="span" w="46px" flexShrink={0} textAlign="right">
+                  {`${fmt1(share(r))}%`}
+                </Box>
+                <Box flex={1} h="8px" borderRadius="999px" bg={colors.sunkBg} overflow="hidden">
+                  <Box h="100%" w={`${Math.max(0, share(r))}%`} bg={barColor ? barColor(r.name) : colors.current} borderRadius="999px" />
+                </Box>
+              </Box>
+            );
           return <Box key={c.key} {...base}>{isTotal ? '100%' : `${fmt1(share(r))}%`}</Box>;
         case 'growth': {
           const g = growth(r);

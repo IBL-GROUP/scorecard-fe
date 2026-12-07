@@ -1,7 +1,7 @@
 // The app shell, laid out as Sales Pulse 2.0: the menu (AppHeader), the control
 // panel (FilterBar: search and period button) and the active tab.
 
-import { Box } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
 import { ScrollRestoration } from 'react-router-dom';
 import { colors } from '@/constants/theme';
@@ -12,7 +12,8 @@ import { SCROLL_TABS, TABS } from '@/features/tabs';
 import { trust } from '@/features/derive';
 import { useFitScreen } from '@/features/fit';
 import { FilterBar } from './FilterBar';
-import { AppHeader, DataAsOf } from './AppHeader';
+import { AppHeader, DataAsOf, ScreenHeader } from './AppHeader';
+import { PeriodControl } from './PeriodControl';
 import { NoAccess } from '@/auth/AuthGate';
 import { setUsageTab } from '@/features/usage';
 import { DetailLayer } from '@/components/detail/DetailSheets';
@@ -23,19 +24,28 @@ import { SummaryPage } from '@/pages/SummaryPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { FulfilmentPage } from '@/pages/FulfilmentPage';
 import { DistributionPage } from '@/pages/DistributionPage';
+import { useDetail } from '@/features/detail';
+import { SCREEN_HEIGHT, SCREEN_MODE, fixedScale, useScreenRuntime } from '@/features/screen/screenMode';
 
 export function Shell() {
   const tab = useActiveTab();
   const nav = useNav();
   const st = useStore();
-  const data = useDashboardData(tab);
+  // The wall screen (?screen=1) is always Summary.
+  const data = useDashboardData(SCREEN_MODE ? 'revenue' : tab);
+  const detail = useDetail();
+  // Left alone for a while: close any sheet and go back to month to date.
+  useScreenRuntime(() => {
+    detail.close();
+    if (st.preset !== 'mtd') st.setPreset('mtd');
+  });
   const fitWindow = useFitScreen();
   // The header height, for the fixed-screen tab and the Details sheets below it (FR-EXEC-025).
   const headerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = headerRef.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty('--sp-top', `${el.getBoundingClientRect().height}px`);
+    const set = () => document.documentElement.style.setProperty('--sp-top', `${el.getBoundingClientRect().height / fixedScale()}px`);
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
@@ -68,6 +78,26 @@ export function Shell() {
   if (!visibleTabs.length)
     // Holds a permission on the dashboard, but none of the four sections.
     return <NoAccess title="No Supply Chain Pulse sections" body="Your role opens this dashboard but none of its sections (Summary, Service Measure, Dispatch & WIP, RD Data Status). Ask your administrator to add one." />;
+
+  // The wall screen: Summary only, drawn big, with the same detail sheets (user, 7 Dec 2026).
+  if (SCREEN_MODE) {
+    if (!st.can('SUMMARY'))
+      return <NoAccess title="No Summary access" body="The wall screen shows Supply Chain Pulse's Summary. Ask your administrator to give this account the Summary section." />;
+    return (
+      <Flex direction="column" h={SCREEN_HEIGHT} bg={colors.pageBg}>
+        <Box ref={headerRef} flexShrink={0}>
+          <ScreenHeader period={<PeriodControl />} />
+        </Box>
+        <Box as="main" flex={1} minH={0} px={4} py={3} overflow="hidden" data-fit>
+          <ErrorBoundary>
+            <SummaryPage data={data} screen />
+          </ErrorBoundary>
+        </Box>
+        <DetailLayer data={data} />
+        <NotifyHost />
+      </Flex>
+    );
+  }
 
   const activeTab = visibleTabs.some((x) => x.key === tab) ? tab : visibleTabs[0].key;
   // Service Measure shows all its 1.0 matrices on one page, as 1.0 does, so it scrolls (FR-EXEC-052).

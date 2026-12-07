@@ -34,7 +34,7 @@ export interface KpiTileProps {
   label: string;
   value: string;
   /** Small text after the value, e.g. "of 532.3M". */
-  valueSuffix?: string;
+  valueSuffix?: ReactNode;
   /** Secondary line, e.g. "Last month 222.59M"; may colour part of itself. */
   caption?: ReactNode;
   delta?: KpiDelta;
@@ -47,6 +47,12 @@ export interface KpiTileProps {
   compare?: KpiCompare;
   /** How the value splits (e.g. by sales type): a thin stacked bar, then each part's amount. */
   split?: KpiSplitPart[];
+  /** A progress bar under the value (capped at 100%), with an optional line under it drawn like the plain split line. */
+  progress?: { pct: number; color: string; text?: ReactNode };
+  /** The split as one plain line under its bar ("RD 2,182.6M · IBL 764.2M"), no colour keys (the wall screen). */
+  splitPlain?: boolean;
+  /** Drawn to the right of the value and its lines (the wall screen's tiles). */
+  aside?: ReactNode;
 }
 
 export interface KpiSplitPart {
@@ -58,9 +64,30 @@ export interface KpiSplitPart {
 }
 
 /** The split line under a tile's value: one bar, then each part's amount. */
-function SplitLine({ parts }: { parts: KpiSplitPart[] }) {
+function SplitLine({ parts, plain = false }: { parts: KpiSplitPart[]; plain?: boolean }) {
   const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0);
   if (!total) return null;
+  if (plain)
+    return (
+      <Box mt="4px">
+        <Flex h="6px" borderRadius="3px" overflow="hidden" bg={colors.sunkBg}>
+          {parts.map((p) => (
+            <Box key={p.label} h="100%" w={`${(Math.max(0, p.value) / total) * 100}%`} bg={p.color} title={`${p.label}: ${p.text}`} />
+          ))}
+        </Flex>
+        <Text mt="6px" fontSize="13px" color={colors.bodyText} truncate>
+          {parts.map((p, i) => (
+            <Text as="span" key={p.label} whiteSpace="nowrap">
+              {i > 0 && ' · '}
+              {p.label}{' '}
+              <Text as="span" color={colors.darkText} fontWeight={700} fontVariantNumeric="tabular-nums">
+                {p.text}
+              </Text>
+            </Text>
+          ))}
+        </Text>
+      </Box>
+    );
   return (
     <Box mt="4px">
       <Flex h="6px" borderRadius="3px" overflow="hidden" bg={colors.sunkBg}>
@@ -253,6 +280,9 @@ export function KpiTile({
   help,
   compare,
   split,
+  progress,
+  splitPlain = false,
+  aside,
 }: KpiTileProps) {
   return (
     <Flex
@@ -288,7 +318,8 @@ export function KpiTile({
           <Skeleton h="14px" w="80%" borderRadius="md" />
         </>
       ) : (
-        <Flex direction="column" gap="4px" className="sp-fade">
+        <Flex align="center" gap="20px" className="sp-fade">
+        <Flex direction="column" gap="4px" flex={1} minW={0}>
           <Flex align="baseline" columnGap="8px" wrap="wrap">
             <Text
               fontSize="24px"
@@ -302,7 +333,7 @@ export function KpiTile({
             </Text>
             {valueSuffix && (
               <Text fontSize="14px" color={colors.mutedText} fontWeight={600}>
-                {titleCase(valueSuffix)}
+                {titleCaseNode(valueSuffix)}
               </Text>
             )}
           </Flex>
@@ -330,7 +361,21 @@ export function KpiTile({
               )}
             </Flex>
           )}
-          {split && split.length > 0 && <SplitLine parts={split} />}
+          {progress && (
+            <Box mt="4px">
+              <Box h="6px" borderRadius="3px" bg={colors.sunkBg} overflow="hidden">
+                <Box h="100%" w={`${Math.max(0, Math.min(100, progress.pct))}%`} bg={progress.color} />
+              </Box>
+              {progress.text && (
+                <Text mt="6px" fontSize="13px" color={colors.bodyText} truncate>
+                  {progress.text}
+                </Text>
+              )}
+            </Box>
+          )}
+          {split && split.length > 0 && <SplitLine parts={split} plain={splitPlain} />}
+        </Flex>
+        {aside}
         </Flex>
       )}
     </Flex>

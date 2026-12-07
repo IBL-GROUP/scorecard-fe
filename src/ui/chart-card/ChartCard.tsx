@@ -6,6 +6,7 @@ import type { HelpText } from '@/ui/help';
 import { colors } from '@/constants/theme';
 import { titleCaseNode } from '@/utils/titleCase';
 import { CardLegendContext, LegendRow, type LegendItem } from './legend';
+import { SCREEN_MODE } from '@/features/screen/screenMode';
 
 export interface ChartCardProps {
   title: string;
@@ -52,7 +53,8 @@ export function ChartCard({
   headerRight,
   info,
   help,
-  expandable = true,
+  // The wall screen (?screen=1) has no ⤢: the page is the full view.
+  expandable = !SCREEN_MODE,
   dataKpi,
   onExpand,
 }: ChartCardProps) {
@@ -109,13 +111,15 @@ export function ChartCard({
             >
               {titleCaseNode(title)}
             </Text>
-            {legend && (
+            {legend && !SCREEN_MODE && (
               <Box mt="3px">
                 <LegendRow items={legend} />
               </Box>
             )}
           </Box>
           <Box display="flex" alignItems="center" justifyContent="flex-end" gap={2} flex="0 1 auto" minW={0} css={{ "& > *:not(:first-child)": { flexShrink: 0 } }}>
+            {/* The wall screen keeps the legend on the right of the header, as its design does. */}
+            {legend && SCREEN_MODE && <LegendRow items={legend} />}
             {headerRight}
             {(help || info) && <InfoTip help={help} text={info} />}
             {expandable && !isLoading && (

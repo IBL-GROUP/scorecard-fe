@@ -157,6 +157,38 @@ function AccuracySummary({ noun, monthPlan, planToDate, achieved, monthPct, toDa
   );
 }
 
+/**
+ * The wall screen's left column (the user's screen design): the ring with what
+ * was achieved beside it, then the month plan, plan to date, achievement to
+ * date and what is needed a day.
+ */
+function ScreenAccuracySummary({ noun, monthPlan, planToDate, achieved, monthPct, toDatePct, required, current, daysPct }: AccuracyFigures) {
+  const Noun = noun === 'budget' ? 'Budget' : 'Target';
+  return (
+    <Flex direction="column" justify="center" gap={2} minW={0} minH={0} h="100%" overflow="hidden">
+      <Flex align="center" gap={4} flex="1 1 0" minH="64px" maxH="110px" py="2px">
+        <PaceRing achPct={monthPct} daysPct={daysPct} />
+        <Box minW={0}>
+          <Text fontSize="11px" fontWeight={700} letterSpacing=".05em" textTransform="uppercase" color={colors.mutedText}>
+            Achieved
+          </Text>
+          <Text fontSize="24px" fontWeight={700} color={colors.sales} fontVariantNumeric="tabular-nums" whiteSpace="nowrap">
+            {achieved == null ? '—' : fmt(achieved)}
+          </Text>
+        </Box>
+      </Flex>
+      <Grid templateColumns="1fr 1fr" gap={1} bg={colors.pageBg} borderRadius="4px" px={3} py="6px" flexShrink={0}>
+        <Figure label={`Month ${noun}`} value={monthPlan == null ? '—' : fmt(monthPlan)} small />
+        <Figure label={`${Noun} to date`} value={planToDate == null ? '—' : fmt(planToDate)} small />
+        <Figure label="To date" value={pct(toDatePct)} ink={paceInk(toDatePct, 100)} small />
+        <Box title={current == null ? undefined : `Running ${fmt(current)} a day`}>
+          <Figure label="Need / day" value={required == null ? '—' : fmt(required)} ink={required != null && current != null && required > current ? colors.bad : colors.good} small />
+        </Box>
+      </Grid>
+    </Flex>
+  );
+}
+
 /** One day gone: its sales. */
 interface DayPoint {
   day: string;
@@ -178,8 +210,11 @@ function AccuracyCard({
   days,
   dailyLoading,
   basis,
+  screen = false,
   ...figures
 }: AccuracyFigures & {
+  /** The wall screen's layout (ScreenAccuracySummary; classes with no figures named, not drawn). */
+  screen?: boolean;
   title: string;
   help: HelpText | undefined;
   history: ReturnType<typeof classHistory>;
@@ -191,12 +226,28 @@ function AccuracyCard({
   basis: 'TP' | 'EFP';
 }) {
   const [open, setOpen] = useState(false);
+  // A class with no figure in any of the three months is named in the header, not drawn.
+  const withData = history.rows.filter((r) => history.months.some((m) => r[m] != null));
+  const noData = history.rows.filter((r) => !withData.includes(r)).map((r) => (String(r.cls) === 'Others' ? 'Other' : String(r.cls)));
   return (
-    <ChartCard title={title} help={help} isLoading={loading} colSpan={1} onExpand={() => setOpen(true)}>
+    <ChartCard
+      title={title}
+      help={help}
+      isLoading={loading}
+      colSpan={1}
+      onExpand={() => setOpen(true)}
+      headerRight={
+        screen && noData.length > 0 ? (
+          <Text fontSize="13px" color={colors.mutedText} whiteSpace="nowrap">
+            {noData.join(', ')}: No Data
+          </Text>
+        ) : undefined
+      }
+    >
       <Grid templateColumns={{ base: '1fr', md: '236px minmax(0, 1fr)' }} gap={4} h="100%" minH={0}>
-        <AccuracySummary {...figures} />
+        {screen ? <ScreenAccuracySummary {...figures} /> : <AccuracySummary {...figures} />}
         <Box minH={{ base: '240px', lg: 0 }} minW={0}>
-          <ClassHistoryChart history={history} onPick={onPick} />
+          <ClassHistoryChart history={screen ? { ...history, rows: withData } : history} onPick={onPick} />
         </Box>
       </Grid>
       {open && (
@@ -323,7 +374,7 @@ function useKeptView<T extends string>(key: string, allowed: readonly T[], fallb
  * pinned at the top, the same row height, fonts and colours, and each class
  * as its badge and name.
  */
-function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { range: TotalSkuRow[] }; basis: 'TP' | 'EFP'; onPick: (cls: string) => void }) {
+function StockByClass({ d, basis, onPick, screen = false }: { d: ReturnType<typeof stock> & { range: TotalSkuRow[] }; basis: 'TP' | 'EFP'; onPick: (cls: string) => void; screen?: boolean }) {
   const rows = [...d.cls].sort((a, b) => byClass(a.cls, b.cls));
   const skus = (c: string) => num(d.range.find((r) => (r.classification || 'Others') === c)?.count ?? null);
   // The Total counts the classes this table shows (they follow the Class filter),
@@ -331,16 +382,11 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
   const totalSkus = rows.reduce((a, r) => a + (skus(r.cls) ?? 0), 0);
   const total = d.total;
   // Each figure column at least as wide as its heading or values, so no heading is cut (user, 26 Nov 2026).
-  const tpl = 'minmax(64px, 1fr) repeat(6, minmax(max-content, 1fr))';
-  const head = [
-    { key: TITLE_COLUMN, label: 'Name' },
-    { key: 'bm', label: 'Benchmark' },
-    { key: 'th', label: 'Threshold' },
-    { key: 'skus', label: 'SKUs' },
-    { key: 'cd', label: 'Cover Days' },
-    { key: 'value', label: 'Value' },
-    { key: 'units', label: 'Units' },
-  ];
+  // The wall screen's design: Class, SKUs, Threshold, Cover Days, Value, Units (no Benchmark).
+  const order = screen ? ['skus', 'th', 'cd', 'value', 'units'] : ['bm', 'th', 'skus', 'cd', 'value', 'units'];
+  const LABEL: Record<string, string> = { bm: 'Benchmark', th: 'Threshold', skus: 'SKUs', cd: 'Cover Days', value: 'Value', units: 'Units' };
+  const tpl = `minmax(64px, 1fr) repeat(${order.length}, minmax(max-content, 1fr))`;
+  const head = [{ key: TITLE_COLUMN, label: screen ? 'Class' : 'Name' }, ...order.map((k) => ({ key: k, label: LABEL[k] }))];
   // The class order until a header is clicked; Others stays last.
   const { sort, bind } = useTableSort();
   const figure: Record<string, (r: (typeof rows)[number]) => number | string | null> = {
@@ -380,18 +426,27 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
             <Box {...cell(true)} textAlign="start" color={colors.darkText}>
               Total
             </Box>
-            <Box {...cell(true)} title="Benchmark weighted by each class's daily target">
-              {days(d.wBm)}
-            </Box>
-            <Box {...cell(true)} color={colors.mutedText}>
-              —
-            </Box>
-            <Box {...cell(true)}>{totalSkus.toLocaleString('en-US')}</Box>
-            <Box {...cell(true)} color={colors.sales}>
-              {days(totalCover)}
-            </Box>
-            <Box {...cell(true)}>{fmt(num(basis === 'TP' ? total?.inv_val ?? null : total?.inv_val_efp ?? null) ?? 0)}</Box>
-            <Box {...cell(true)}>{(num(total?.quantity ?? null) ?? 0).toLocaleString('en-US')}</Box>
+            {order.map((k) =>
+              k === 'bm' ? (
+                <Box key={k} {...cell(true)} title="Benchmark weighted by each class's daily target">
+                  {days(d.wBm)}
+                </Box>
+              ) : k === 'th' ? (
+                <Box key={k} {...cell(true)} color={colors.mutedText}>
+                  —
+                </Box>
+              ) : k === 'skus' ? (
+                <Box key={k} {...cell(true)}>{totalSkus.toLocaleString('en-US')}</Box>
+              ) : k === 'cd' ? (
+                <Box key={k} {...cell(true)} color={colors.sales}>
+                  {days(totalCover)}
+                </Box>
+              ) : k === 'value' ? (
+                <Box key={k} {...cell(true)}>{fmt(num(basis === 'TP' ? total?.inv_val ?? null : total?.inv_val_efp ?? null) ?? 0)}</Box>
+              ) : (
+                <Box key={k} {...cell(true)}>{(num(total?.quantity ?? null) ?? 0).toLocaleString('en-US')}</Box>
+              ),
+            )}
           </Box>
         </Box>
         {shown.map((r) => {
@@ -418,14 +473,23 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
               <Box {...cell(false)} className="bd-name" textAlign="start" color={colors.brand} display="flex" alignItems="center" gap={2}>
                 <ClassMark label={clsName(r.cls)} />
               </Box>
-              <Box {...cell(false)}>{days(r.bm)}</Box>
-              <Box {...cell(false)}>{days(r.th)}</Box>
-              <Box {...cell(false)}>{skus(r.cls)?.toLocaleString('en-US') ?? '—'}</Box>
-              <Box {...cell(false)} fontWeight={600} color={below ? colors.bad : colors.sales} title={below ? 'Below threshold' : undefined}>
-                {days(cd)}
-              </Box>
-              <Box {...cell(false)}>{fmt(basis === 'TP' ? r.invTp : r.invCost)}</Box>
-              <Box {...cell(false)}>{r.qty.toLocaleString('en-US')}</Box>
+              {order.map((k) =>
+                k === 'bm' ? (
+                  <Box key={k} {...cell(false)}>{days(r.bm)}</Box>
+                ) : k === 'th' ? (
+                  <Box key={k} {...cell(false)}>{days(r.th)}</Box>
+                ) : k === 'skus' ? (
+                  <Box key={k} {...cell(false)}>{skus(r.cls)?.toLocaleString('en-US') ?? '—'}</Box>
+                ) : k === 'cd' ? (
+                  <Box key={k} {...cell(false)} fontWeight={600} color={below ? colors.bad : colors.sales} title={below ? 'Below threshold' : undefined}>
+                    {days(cd)}
+                  </Box>
+                ) : k === 'value' ? (
+                  <Box key={k} {...cell(false)}>{fmt(basis === 'TP' ? r.invTp : r.invCost)}</Box>
+                ) : (
+                  <Box key={k} {...cell(false)}>{r.qty.toLocaleString('en-US')}</Box>
+                ),
+              )}
             </Box>
           );
         })}
@@ -434,7 +498,12 @@ function StockByClass({ d, basis, onPick }: { d: ReturnType<typeof stock> & { ra
   );
 }
 
-export function SummaryPage({ data }: { data: DashboardData }) {
+/**
+ * `screen`: the wall screen (?screen=1), laid out as the user's screen design
+ * with these same cards: Sales, Inventory and Days gone tiles, then Sales
+ * Summary beside Benchmark & cover days, then the two accuracy cards (user, 7 Dec 2026).
+ */
+export function SummaryPage({ data, screen = false }: { data: DashboardData; screen?: boolean }) {
   const d = data.tabs.revenue;
   const detail = useDetail();
   const openClass = (cls: string) => detail.open({ kind: 'class', cls });
@@ -537,6 +606,41 @@ export function SummaryPage({ data }: { data: DashboardData }) {
     },
   ];
 
+  // The wall screen's three tiles: sales, inventory, and how much of the month has gone.
+  // Sales splits the way Sales Pulse's screen does (one bar, then "RD 309.6M ·
+  // IBL 115.5M"); Days gone is its bar alone (user, 7 Dec 2026); Inventory keeps its units to the right.
+  const screenTiles: KpiTileProps[] = [
+    {
+      ...tiles[0],
+      delta: undefined,
+      split: tiles[0].split?.map((x) => ({ ...x, label: x.label.replace(/\s+to trade$/i, '') })),
+      splitPlain: true,
+    },
+    {
+      label: 'Inventory',
+      value: fmt(invTp),
+      help: SUMMARY_HELP.inventory,
+      isLoading: sStock.isLoading,
+      aside: (
+        <Box textAlign="right" flexShrink={0}>
+          <Text fontSize="22px" fontWeight={700} color={colors.darkText} lineHeight="1.15" fontVariantNumeric="tabular-nums">
+            {(num(st.total?.quantity ?? null) ?? 0).toLocaleString('en-US')}
+          </Text>
+          <Text fontSize="13px" color={colors.mutedText}>
+            Units In Stock
+          </Text>
+        </Box>
+      ),
+    },
+    {
+      label: 'Days gone',
+      value: `${daysPct}%`,
+      isLoading: false,
+      // The Sales tile's bar under the value, with no line under it.
+      progress: { pct: daysPct, color: colors.brand },
+    },
+  ];
+
   // ── Sales: by class (1.0 Sales Summary) with the IBL target to date per class ──
   const cells = categoryCells([rowsOf<CategoryAccuracyRow>(d.cat0)]);
   const targetOf = (cls: string) => {
@@ -575,6 +679,9 @@ export function SummaryPage({ data }: { data: DashboardData }) {
   // Forecast vs budget as Sales Pulse rows: the IBL target as the "sales", the TSCL budget as its target.
   const fvbRows = fvb.filter((r) => r.cls !== 'Total').map((r) => ({ name: r.name, sale: r.ibl, prior: 0, target: r.tscl }));
 
+  // The wall screen shows Target and Ach % only when some class has a target.
+  const salesHasTarget = p.single && breakdown.some((r) => r.target > 0);
+
   const viewSwitch = (value: string, set: (v: string) => void, opts: [string, string][]) => (
     <Segmented size="xs" ariaLabel="View" value={value} onChange={(v) => set(String(v))} options={opts.map(([v, label]) => ({ value: v, label }))} />
   );
@@ -583,8 +690,8 @@ export function SummaryPage({ data }: { data: DashboardData }) {
     // On a desktop window the tab fills the screen and does not scroll (as Sales Pulse 2.0);
     // a card too short for its content scrolls inside, and ⤢ opens it full size.
     <Flex direction="column" gap={3} h={fit ? '100%' : undefined} minH={0}>
-      <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' }} gap={3} w="100%" flexShrink={0} className="sp-stagger">
-        {tiles.map((t) => (
+      <Grid templateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: `repeat(${screen ? 3 : 4}, minmax(0, 1fr))` }} gap={3} w="100%" flexShrink={0} className="sp-stagger">
+        {(screen ? screenTiles : tiles).map((t) => (
           <KpiTile key={t.label} {...t} />
         ))}
       </Grid>
@@ -592,28 +699,41 @@ export function SummaryPage({ data }: { data: DashboardData }) {
       {/* Row 1, in 1.0's order: Sales, then Inventory, then Forecast vs Budget. As tall as its
           tables (header, Total and the five classes), so there is no empty space under them;
           the accuracy cards below take the rest of the screen. */}
-      <Grid templateColumns={{ base: '1fr', lg: 'minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, .95fr)' }} gap={3} h={{ lg: '318px' }} flexShrink={0}>
+      <Grid templateColumns={{ base: '1fr', lg: screen ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, .95fr)' }} gap={3} h={{ lg: '318px' }} flexShrink={0}>
         <ChartCard
           title="Sales Summary"
           help={helpFor('RV-13')}
           colSpan={1}
           isLoading={sSales.isLoading}
-          variant={salesView === 'table' ? 'table' : salesView === 'bars' ? 'rows' : 'bar'}
-          headerRight={viewSwitch(salesView, setSalesView, [['table', 'Table'], ['bars', 'Bars'], ['pie', 'Pie']])}
+          variant={screen || salesView === 'table' ? 'table' : salesView === 'bars' ? 'rows' : 'bar'}
+          headerRight={
+            screen ? (
+              salesHasTarget ? undefined : (
+                <Text fontSize="13px" color={colors.mutedText} whiteSpace="nowrap">
+                  No Sales Targets Set
+                </Text>
+              )
+            ) : (
+              viewSwitch(salesView, setSalesView, [['table', 'Table'], ['bars', 'Bars'], ['pie', 'Pie']])
+            )
+          }
         >
-          {/* The same rows, three views, as Sales Pulse 2.0's Business breakdown. */}
-          {salesView === 'pie' ? (
+          {/* The same rows, three views, as Sales Pulse 2.0's Business breakdown (the wall screen: the table). */}
+          {!screen && salesView === 'pie' ? (
             <SharePie rows={breakdown} fmt={fmt} onPick={(n) => openClass(clsOf(n))} />
-          ) : salesView === 'bars' ? (
+          ) : !screen && salesView === 'bars' ? (
             <BreakdownBars rows={breakdown} fmt={fmt} showTarget={p.single} showPrior={COMPARE_ON} periods={{ a: aTag, b: bTag }} onPick={(n) => openClass(clsOf(n))} />
           ) : (
             <BreakdownTable
               rows={breakdown}
               timeGonePct={daysPct}
-              showTarget={p.single}
+              showTarget={screen ? salesHasTarget : p.single}
               showGrowth={COMPARE_ON}
               fmt={fmt}
               countLabel="SKUs"
+              nameLabel={screen ? 'Class' : undefined}
+              shareBar={screen}
+              barColor={(n) => clsColor(clsOf(n))}
               nameMark={(n) => <ClassMark label={n} />}
               saleLabel={aTag}
               priorLabel={COMPARE_ON ? bTag : undefined}
@@ -624,19 +744,23 @@ export function SummaryPage({ data }: { data: DashboardData }) {
         </ChartCard>
 
         <ChartCard
-          title={`Benchmark & cover days ${basis}`}
+          title={screen ? 'Benchmark & cover days · TP' : `Benchmark & cover days ${basis}`}
           help={helpFor('IN-14')}
           colSpan={1}
           isLoading={sStock.isLoading}
-          variant={stockView === 'table' ? 'table' : 'bar'}
+          variant={screen || stockView === 'table' ? 'table' : 'bar'}
           headerRight={
+            screen ? undefined : (
             <Flex gap={2}>
               {viewSwitch(stockView, setStockView, [['table', 'Table'], ['chart', 'Chart']])}
               <Segmented size="xs" ariaLabel="Valuation" value={basis} onChange={(v) => setBasis(v as 'TP' | 'EFP')} options={[{ value: 'TP', label: 'TP' }, { value: 'EFP', label: 'EFP' }]} />
             </Flex>
+            )
           }
         >
-          {stockView === 'chart' ? (
+          {screen ? (
+            <StockByClass d={st} basis="TP" onPick={openClass} screen />
+          ) : stockView === 'chart' ? (
             <BarChart
               data={coverChart}
               xKey="name"
@@ -657,6 +781,7 @@ export function SummaryPage({ data }: { data: DashboardData }) {
           )}
         </ChartCard>
 
+        {!screen && (
         <ChartCard
           title="Forecast vs budget by class"
           help={helpFor('RV-11')}
@@ -671,12 +796,14 @@ export function SummaryPage({ data }: { data: DashboardData }) {
             <BreakdownBars rows={fvbRows} fmt={fmt} showTarget showPrior={false} targetLabel="Budget" periods={{ a: 'IBL Target', b: '' }} onPick={(n) => detail.open({ kind: 'alignClass', cls: clsOf(n) })} />
           )}
         </ChartCard>
+        )}
       </Grid>
 
       {/* Row 2: the 1.0 accuracy cards, each with its donut against days gone. */}
       <Grid templateColumns={{ base: '1fr', lg: 'repeat(2, minmax(0, 1fr))' }} gap={3} flex={fit ? '1 1 0' : undefined} minH={fit ? 0 : '380px'}>
         <AccuracyCard
-          title="Budget Accuracy TSCL"
+          title={screen ? 'Budget Accuracy · TSCL' : 'Budget Accuracy TSCL'}
+          screen={screen}
           help={helpFor('RV-15')}
           noun="budget"
           monthPlan={p.B}
@@ -697,7 +824,8 @@ export function SummaryPage({ data }: { data: DashboardData }) {
           basis="EFP"
         />
         <AccuracyCard
-          title="Forecast Accuracy IBL"
+          title={screen ? 'Forecast Accuracy · IBL' : 'Forecast Accuracy IBL'}
+          screen={screen}
           help={helpFor('RV-14')}
           noun="target"
           monthPlan={p.T}
