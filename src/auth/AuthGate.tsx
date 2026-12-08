@@ -53,13 +53,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
     // The token can expire while the tab is open: bounce instead of firing 401s.
     // The wall screen instead renews its token in the token's last 6 hours, so
     // it stays signed in for as long as the account stays active.
+    // The wall screen renews its token once it has under 12 hours left (a
+    // 24-hour token: twice a day), retrying every minute if the authenticator
+    // cannot be reached; only a refusal sends it to sign in.
     const recheck = () => {
-      if (SCREEN_MODE && hasValidSession() && sessionTimeLeft() < 6 * 3_600_000) {
-        void renewSession();
+      if (SCREEN_MODE && hasValidSession()) {
+        if (sessionTimeLeft() < 12 * 3_600_000) {
+          void renewSession().then((result) => {
+            if (result === 'refused') redirectToPortal();
+          });
+        }
         return;
       }
       if (!hasValidSession()) redirectToPortal();
     };
+
+    recheck();
     const id = window.setInterval(recheck, 60_000);
     document.addEventListener('visibilitychange', recheck);
     return () => {

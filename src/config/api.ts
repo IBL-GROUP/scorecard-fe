@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getToken, redirectToPortal } from '@/utils/session';
+import { SCREEN_LINK, getToken, redirectToPortal, renewSession } from '@/utils/session';
 
 /**
  * API client: scorecard-be (BigQuery, read-only) at VITE_API_BASE_URL, with the
@@ -21,7 +21,17 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (r) => r,
   (error) => {
-    if (error?.response?.status === 401) redirectToPortal();
+    if (error?.response?.status === 401) {
+      // The wall screen first tries to renew the session, and stays put (keeping
+      // its figures) unless the authenticator refuses.
+      if (SCREEN_LINK) {
+        void renewSession().then((result) => {
+          if (result === 'refused') redirectToPortal();
+        });
+      } else {
+        redirectToPortal();
+      }
+    }
     return Promise.reject(error);
   },
 );

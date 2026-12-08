@@ -18,7 +18,7 @@ import { AuthGate, PermissionGate } from '@/auth/AuthGate';
 import { BrandLoader } from '@/components/brand';
 import { permissionCode, usePermissions } from '@/api/permissions';
 import { useDisplayName } from '@/api/account';
-import { getSessionUser } from '@/utils/session';
+import { SCREEN_LINK, getSessionUser } from '@/utils/session';
 
 // Its own chunk: most sessions never open the manual.
 const UserManual = lazy(() => import('@/pages/UserManual'));
@@ -39,7 +39,14 @@ style.id = 'supply-chain-pulse-theme';
 style.textContent = themeCss + classColorCss;
 document.head.appendChild(style);
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
+// The wall screen refreshes its figures itself, quietly (features/screen/screenMode.ts):
+// no refetch of its own when the network comes back or a card mounts again, as
+// either would flash the cards to skeletons.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: false, ...(SCREEN_LINK ? { refetchOnReconnect: false, refetchOnMount: false } : {}) },
+  },
+});
 const router = createBrowserRouter(
   [
     {

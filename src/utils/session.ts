@@ -10,6 +10,38 @@
  */
 
 const TOKEN_KEY = 'searle_token_scorecard';
+
+/**
+ * The wall screen (?screen=1) also keeps its token on the device, so a TV that
+ * restarts or a tab that is reopened carries on without the sign-in page (user,
+ * 8 Dec 2026). Only for screen links: the normal dashboard's session still ends
+ * with its tab. Cleared with the session (portal sign-out, another user).
+ */
+export const SCREEN_LINK = new URLSearchParams(window.location.search).get('screen') === '1';
+const SCREEN_TOKEN_KEY = 'searle_token_scorecard_screen';
+
+function storeToken(token: string) {
+  sessionStorage.setItem(TOKEN_KEY, token);
+  if (SCREEN_LINK) {
+    try {
+      localStorage.setItem(SCREEN_TOKEN_KEY, token);
+    } catch {
+      /* storage blocked: the tab's copy still works */
+    }
+  }
+}
+
+function readToken(): string | null {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  if (token || !SCREEN_LINK) return token;
+  try {
+    const kept = localStorage.getItem(SCREEN_TOKEN_KEY);
+    if (kept) sessionStorage.setItem(TOKEN_KEY, kept);
+    return kept;
+  } catch {
+    return null;
+  }
+}
 const TICKET_PARAM = 't';
 
 /**
@@ -108,7 +140,7 @@ async function performRedeem(): Promise<boolean> {
     const data = await response.json();
     if (!data?.token) return false;
 
-    sessionStorage.setItem(TOKEN_KEY, data.token);
+    storeToken(data.token);
     return true;
   } catch (error) {
     console.error('[session] ticket redemption failed', error);
@@ -131,7 +163,7 @@ function tokenSubject(token: string): string | null {
 }
 
 export function getToken(): string | null {
-  const token = sessionStorage.getItem(TOKEN_KEY);
+  const token = readToken();
   if (!token) return null;
 
   if (isExpired(token)) {
@@ -154,6 +186,11 @@ export function getToken(): string | null {
 
 export function clearSession() {
   sessionStorage.removeItem(TOKEN_KEY);
+  try {
+    localStorage.removeItem(SCREEN_TOKEN_KEY);
+  } catch {
+    /* storage blocked */
+  }
 }
 
 /**
@@ -195,7 +232,7 @@ export function getSessionUser(): SessionUser | null {
 
 /** Milliseconds until the token in this tab expires (0 when there is none). */
 export function sessionTimeLeft(): number {
-  const token = sessionStorage.getItem(TOKEN_KEY);
+  const token = readToken();
   const exp = token ? decodeTokenPayload(token)?.exp : undefined;
   return exp ? Math.max(0, exp * 1000 - Date.now()) : 0;
 }
@@ -205,21 +242,40 @@ export function sessionTimeLeft(): number {
  * /auth/refresh). Used by the wall screen (?screen=1) so it never drops to the
  * sign-in page; false when the account was made inactive or the call failed.
  */
-export async function renewSession(): Promise<boolean> {
+export function renewSession(): Promise<RenewResult> {
+  if (!pendingRenew) {
+    pendingRenew = performRenew().finally(() => {
+      pendingRenew = null;
+    });
+  }
+  return pendingRenew;
+}
+
+/**
+ * renewed: a fresh token is in place. refused: the authenticator turned the
+ * session down (expired, account inactive or locked): sign in again. failed: it
+ * could not be asked (network, server down): keep the token and try later.
+ */
+export type RenewResult = 'renewed' | 'refused' | 'failed';
+
+let pendingRenew: Promise<RenewResult> | null = null;
+
+async function performRenew(): Promise<RenewResult> {
   const token = getToken();
-  if (!token) return false;
+  if (!token) return 'refused';
   try {
     const response = await fetch(`${AUTH_API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!response.ok) return false;
+    if (response.status === 401 || response.status === 403) return 'refused';
+    if (!response.ok) return 'failed';
     const data = await response.json();
-    if (!data?.token) return false;
-    sessionStorage.setItem(TOKEN_KEY, data.token);
-    return true;
+    if (!data?.token) return 'failed';
+    storeToken(data.token);
+    return 'renewed';
   } catch (error) {
     console.error('[session] renewal failed', error);
-    return false;
+    return 'failed';
   }
 }

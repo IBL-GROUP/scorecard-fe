@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 /**
  * The wall screen: Supply Chain Pulse opened with ?screen=1 on a large touch screen.
@@ -7,20 +7,19 @@ import { useQueryClient } from '@tanstack/react-query';
  * dashboard's own cards; the period picker and the drill sheets work as on the
  * desktop page (user, 7 Dec 2026).
  *
- * Read once at start-up. The flag is kept for this browser tab, so a trip
- * through the portal's sign-in (or a reload) comes back to the screen; ?screen=0
- * switches it off again.
+ * Only the link decides (user, 8 Dec 2026): ?screen=1 is the screen, the
+ * plain address is the normal dashboard, as the usage report's screen works.
+ * The parameter stays in the address through the portal's sign-in and on
+ * reload. Read once at start-up.
  */
 export const SCREEN_MODE: boolean = (() => {
-  const KEY = 'ot-screen';
-  const param = new URLSearchParams(window.location.search).get('screen');
   try {
-    if (param === '1') sessionStorage.setItem(KEY, '1');
-    if (param === '0') sessionStorage.removeItem(KEY);
-    return sessionStorage.getItem(KEY) === '1';
+    // Earlier builds remembered the screen for the browser tab; forget that.
+    sessionStorage.removeItem('ot-screen');
   } catch {
-    return param === '1';
+    /* storage blocked */
   }
+  return new URLSearchParams(window.location.search).get('screen') === '1';
 })();
 
 // The whole page is zoomed so a 16:9 screen shows it as a 1440px laptop would,
@@ -47,30 +46,80 @@ if (SCREEN_MODE) {
 /** The full screen height inside the zoomed page. */
 export const SCREEN_HEIGHT = 'var(--screen-h, 100vh)';
 
-const REFRESH_MS = 5 * 60_000;
+/** How often the screen looks at the clock for 12:00 AM / 12:00 PM. */
+const CLOCK_MS = 60_000;
 const IDLE_MS = 3 * 60_000;
 
 /**
- * Keeps a screen nobody touches current: fresh figures every 5 minutes (the
- * figures on screen stay until the new ones arrive), a reload when the date
- * changes so the period moves to the new day, and after 3 minutes without a
- * touch `onIdle` (close any drill sheet, back to the current period).
+ * Fetches every query on screen again WITHOUT marking it as loading: each one's
+ * own request is run here and its answer put straight into the cache, so the
+ * cards keep their figures and swap them for the new ones in place, never a
+ * skeleton (user, 8 Dec 2026: the screen must not look like it refreshes). A
+ * request that fails leaves its figures as they are, for the next round.
  */
-export function useScreenRuntime(onIdle: () => void, enabled = SCREEN_MODE) {
+async function refreshQuietly(queryClient: QueryClient) {
+  // A query already loading (a period that just changed) is left to finish.
+  const queries = queryClient.getQueryCache().findAll({ type: 'active' }).filter((q) => q.state.fetchStatus !== 'fetching');
+  await Promise.all(
+    queries.map(async (query) => {
+      const queryFn = query.options.queryFn;
+      if (typeof queryFn !== 'function') return;
+      try {
+        const data = await queryFn({
+          queryKey: query.queryKey,
+          signal: new AbortController().signal,
+          meta: query.meta,
+          client: queryClient,
+        } as unknown as Parameters<typeof queryFn>[0]);
+        queryClient.setQueryData(query.queryKey, data);
+      } catch {
+        /* keep what is on screen */
+      }
+    })
+  );
+}
+
+/** "2026-12-08 AM" / "2026-12-08 PM": which half of which day it is now. */
+const halfDay = (d = new Date()) => `${d.toDateString()} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
+
+/**
+ * Keeps a screen nobody touches current: fresh figures twice a day, at 12:00 AM
+ * and 12:00 PM (the data is not live: user, 8 Dec 2026), put in place quietly
+ * (above); at 12:00 AM also `onNewDay` (move the period to the new day, no page
+ * reload); and after 3 minutes without a touch `onIdle` (close any drill sheet,
+ * back to the current period). The clock is read every minute and compared, so
+ * a screen whose browser slept through 12:00 catches up as it wakes.
+ */
+export function useScreenRuntime(onIdle: () => void, onNewDay: () => void = onIdle, enabled = SCREEN_MODE) {
   const queryClient = useQueryClient();
   const idle = useRef(onIdle);
   idle.current = onIdle;
+  const newDay = useRef(onNewDay);
+  newDay.current = onNewDay;
 
   useEffect(() => {
     if (!enabled) return;
-    const today = new Date().toDateString();
+    let today = new Date().toDateString();
+    let half = halfDay();
+    let busy = false;
     const refresh = window.setInterval(() => {
+      const now = halfDay();
+      if (now === half) return;
+      half = now;
       if (new Date().toDateString() !== today) {
-        window.location.reload();
-        return;
+        today = new Date().toDateString();
+        // The period moves to the new day (its figures load as a new period).
+        newDay.current();
       }
-      void queryClient.invalidateQueries();
-    }, REFRESH_MS);
+      if (busy) return;
+      busy = true;
+      // A beat later, so a period that just moved has started its own load.
+      window.setTimeout(() => {
+        void refreshQuietly(queryClient).finally(() => {
+          busy = false;
+        });
+      }, 2_000);
+    }, CLOCK_MS);
     return () => window.clearInterval(refresh);
   }, [queryClient, enabled]);
 
