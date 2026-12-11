@@ -70,12 +70,45 @@ const RdStatusIcon = ({ size = 16 }: IconProps) => (
   </svg>
 );
 
+/** Daily Sales Tracker — a calendar page with sales rising across it (as on its portal card). */
+const DailySalesTrackerIcon = ({ size = 16 }: IconProps) => (
+  <svg {...svgProps(size)}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 9h18" />
+    <path d="M8 3v4" />
+    <path d="M16 3v4" />
+    <path d="M7 17l3-3 2 1.5 4-4" />
+  </svg>
+);
+
+/** One Radar — a radar sweep (as on its portal card). */
+const RadarIcon = ({ size = 16 }: IconProps) => (
+  <svg {...svgProps(size)}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="5" />
+    <path d="M12 12l6-6" />
+    <circle cx="15.5" cy="9.5" r="1" />
+  </svg>
+);
+
+/** Procurement Pulse — a shopping cart (as on its portal card). */
+const ProcurementIcon = ({ size = 16 }: IconProps) => (
+  <svg {...svgProps(size)}>
+    <path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2" />
+    <circle cx="9.5" cy="19.5" r="1.5" />
+    <circle cx="17" cy="19.5" r="1.5" />
+  </svg>
+);
+
 const ICONS_BY_RESOURCE: Record<string, (props: IconProps) => JSX.Element> = {
   SALES_PULSE: SalesIcon,
   SUPPLYCHAIN_PULSE: SupplyChainIcon,
   DISTRIBUTION_PULSE: DistributionIcon,
   MARKETING_ADVANCE_ACTIVITY: MarketingIcon,
   RD_STATUS: RdStatusIcon,
+  DAILY_SALES_TRACKER: DailySalesTrackerIcon,
+  BRICK_PULSE: RadarIcon,
+  PROCUREMENT_PULSE: ProcurementIcon,
 };
 
 /** Each dashboard's colour, as on its portal card (authenticator-fe components/dashboard-meta). */
@@ -85,6 +118,9 @@ const ACCENTS: Record<string, string> = {
   DISTRIBUTION_PULSE: '#0f766e',
   MARKETING_ADVANCE_ACTIVITY: '#6d28d9',
   RD_STATUS: '#be123c',
+  DAILY_SALES_TRACKER: '#2A6E9E',
+  BRICK_PULSE: '#b45309',
+  PROCUREMENT_PULSE: '#15803d',
 };
 export const dashboardAccent = (resourceCode: string) => ACCENTS[resourceCode] ?? '#233A87';
 
