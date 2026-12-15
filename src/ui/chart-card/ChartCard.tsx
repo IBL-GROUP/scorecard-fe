@@ -10,6 +10,8 @@ import { SCREEN_MODE } from '@/features/screen/screenMode';
 
 export interface ChartCardProps {
   title: string;
+  /** Drawn in place of the title text, e.g. with a class badge in it ('title' stays its plain name). */
+  titleNode?: ReactNode;
   children: ReactNode;
   colSpan?: GridItemProps['colSpan'];
   height?: string;
@@ -45,6 +47,7 @@ const LINE_SVG_POINTS = LINE_DOTS.map((bottom, i) => {
 
 export function ChartCard({
   title,
+  titleNode,
   children,
   colSpan = 4,
   height = 'auto',
@@ -109,7 +112,7 @@ export function ChartCard({
               color={colors.cardAccent}
               lineHeight="1.3"
             >
-              {titleCaseNode(title)}
+              {titleNode ?? titleCaseNode(title)}
             </Text>
             {legend && !SCREEN_MODE && (
               <Box mt="3px">

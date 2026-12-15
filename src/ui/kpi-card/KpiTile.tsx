@@ -30,6 +30,8 @@ export interface KpiCompare {
   onSelect: (key: string | null) => void;
 }
 
+const clampPct = (n: number) => Math.max(0, Math.min(100, n));
+
 export interface KpiTileProps {
   label: string;
   value: string;
@@ -48,11 +50,18 @@ export interface KpiTileProps {
   /** How the value splits (e.g. by sales type): a thin stacked bar, then each part's amount. */
   split?: KpiSplitPart[];
   /** A progress bar under the value (capped at 100%), with an optional line under it drawn like the plain split line. */
-  progress?: { pct: number; color: string; text?: ReactNode };
+  progress?: { pct: number; color: string; text?: ReactNode; /** A tick at the target, as a % along the bar (the wall screen). */ target?: number; /** The tick's hover text (default "Target 90%"). */ targetTitle?: string;
+    /** A healthy range drawn on the bar, as % along it. */
+    band?: [number, number];
+    /** Labels under the bar at % positions; strong = the target's label (green). */
+    ticks?: { at: number; label: string; strong?: boolean }[];
+  };
   /** The split as one plain line under its bar ("RD 2,182.6M · IBL 764.2M"), no colour keys (the wall screen). */
   splitPlain?: boolean;
   /** Drawn to the right of the value and its lines (the wall screen's tiles). */
   aside?: ReactNode;
+  /** The value's font size (default 24px). */
+  valueSize?: string;
 }
 
 export interface KpiSplitPart {
@@ -283,6 +292,7 @@ export function KpiTile({
   progress,
   splitPlain = false,
   aside,
+  valueSize = '24px',
 }: KpiTileProps) {
   return (
     <Flex
@@ -322,7 +332,7 @@ export function KpiTile({
         <Flex direction="column" gap="4px" flex={1} minW={0}>
           <Flex align="baseline" columnGap="8px" wrap="wrap">
             <Text
-              fontSize="24px"
+              fontSize={valueSize}
               fontWeight={700}
               lineHeight="1.1"
               color={colors.darkText}
@@ -363,9 +373,37 @@ export function KpiTile({
           )}
           {progress && (
             <Box mt="4px">
-              <Box h="6px" borderRadius="3px" bg={colors.sunkBg} overflow="hidden">
-                <Box h="100%" w={`${Math.max(0, Math.min(100, progress.pct))}%`} bg={progress.color} />
+              <Box position="relative">
+                <Box h="6px" borderRadius="3px" bg={colors.sunkBg} overflow="hidden">
+                  <Box h="100%" w={`${Math.max(0, Math.min(100, progress.pct))}%`} bg={progress.color} />
+                </Box>
+                {progress.band && (
+                  <Box position="absolute" top="-2px" bottom="-2px" left={`${clampPct(progress.band[0])}%`} w={`${clampPct(progress.band[1]) - clampPct(progress.band[0])}%`} bg={colors.good} opacity={0.4} borderRadius="2px" title="Healthy range" />
+                )}
+                {progress.target != null && (
+                  <Box position="absolute" top="-4px" bottom="-4px" left={`${Math.max(0, Math.min(100, progress.target))}%`} w="2px" ml="-1px" bg={colors.darkText} borderRadius="1px" title={progress.targetTitle ?? `Target ${progress.target}%`} />
+                )}
               </Box>
+              {progress.ticks && progress.ticks.length > 0 && (
+                <Box position="relative" h="14px" mt="6px">
+                  {progress.ticks.map((t, i, all) => (
+                    <Text
+                      key={t.label}
+                      position="absolute"
+                      left={`${clampPct(t.at)}%`}
+                      transform={i === 0 ? 'none' : i === all.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)'}
+                      fontSize="11px"
+                      lineHeight="14px"
+                      fontWeight={t.strong ? 700 : 500}
+                      color={t.strong ? colors.good : colors.mutedText}
+                      whiteSpace="nowrap"
+                      fontVariantNumeric="tabular-nums"
+                    >
+                      {t.label}
+                    </Text>
+                  ))}
+                </Box>
+              )}
               {progress.text && (
                 <Text mt="6px" fontSize="13px" color={colors.bodyText} truncate>
                   {progress.text}

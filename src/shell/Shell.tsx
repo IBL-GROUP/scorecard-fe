@@ -26,6 +26,7 @@ import { FulfilmentPage } from '@/pages/FulfilmentPage';
 import { DistributionPage } from '@/pages/DistributionPage';
 import { useDetail } from '@/features/detail';
 import { SCREEN_HEIGHT, SCREEN_MODE, fixedScale, useScreenRuntime } from '@/features/screen/screenMode';
+import { SupplyScreen } from '@/features/screen/SupplyScreen';
 
 export function Shell() {
   const tab = useActiveTab();
@@ -79,7 +80,7 @@ export function Shell() {
     // Holds a permission on the dashboard, but none of the four sections.
     return <NoAccess title="No Supply Chain Pulse sections" body="Your role opens this dashboard but none of its sections (Summary, Service Measure, Dispatch & WIP, RD Data Status). Ask your administrator to add one." />;
 
-  // The wall screen: Summary only, drawn big, with the same detail sheets (user, 7 Dec 2026).
+  // The wall screen: the user's screen design of 15 Dec 2026 (SupplyScreen), with the same detail sheets.
   if (SCREEN_MODE) {
     if (!st.can('SUMMARY'))
       return <NoAccess title="No Summary access" body="The wall screen shows Supply Chain Pulse's Summary. Ask your administrator to give this account the Summary section." />;
@@ -90,7 +91,7 @@ export function Shell() {
         </Box>
         <Box as="main" flex={1} minH={0} px={4} py={3} overflow="hidden" data-fit>
           <ErrorBoundary>
-            <SummaryPage data={data} screen />
+            <SupplyScreen data={data} />
           </ErrorBoundary>
         </Box>
         <DetailLayer data={data} />
