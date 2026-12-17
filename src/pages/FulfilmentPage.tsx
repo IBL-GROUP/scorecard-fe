@@ -22,7 +22,7 @@ import { colors } from '@/constants/theme';
 import { n0, type DispatchVsOrderRow, type RpmRow, type WipRow } from '@/api/types';
 import { rowsOf, type DashboardData } from '@/features/data';
 import { fulfilment, production, status } from '@/features/derive';
-import { fillByChannel, materialsBelow, rmpmByPlant, RMPM_STATES, wipByPlant } from '@/features/kpis';
+import { fillByChannel, materialsBelow, rmpmByPlant, rmpmKind, RMPM_STATES, wipByPlant } from '@/features/kpis';
 import { kpiThresholds, rag, riskRules, type Rag } from '@/features/kpiThresholds';
 import { DASH, change, full, money, pct1, pkr, units } from '@/features/format';
 import { COMPARE_ON, compareText } from '@/features/period';
@@ -388,10 +388,10 @@ function WipDetails({ rows, hasDispatch, onClose, onMaterial }: { rows: WipRow[]
  */
 function RmpmCard({ rows, state, onMaterial, onPlant }: { rows: RpmRow[]; state: State; onMaterial: (m: string, plant: string) => void; onPlant: (p: string) => void }) {
   const [view, setView] = useState<'table' | 'plant'>('table');
-  const [type, setType] = useState<'All' | 'TPKG' | 'TRAW'>('All');
+  const [type, setType] = useState<'All' | 'PM' | 'RM'>('All');
   const [details, setDetails] = useState(false);
   const held = (r: RpmRow) => n0(r.blocked_val) + n0(r.quality_inspection_val) + n0(r.restricted_val) + n0(r.returns_val);
-  const shown = (type === 'All' ? rows : rows.filter((r) => r.producttype === type)).slice().sort((a, b) => n0(b.total_val) - n0(a.total_val));
+  const shown = (type === 'All' ? rows : rows.filter((r) => rmpmKind(r.producttype) === type)).slice().sort((a, b) => n0(b.total_val) - n0(a.total_val));
   const tot = shown.reduce((t, r) => ({ qty: t.qty + n0(r.total_qty), value: t.value + n0(r.total_val), held: t.held + held(r) }), { qty: 0, value: 0, held: 0 });
   const holdPct = (h: number, v: number) => (v > 0 ? (h / v) * 100 : null);
   const plants = rmpmByPlant(rows);
@@ -415,8 +415,8 @@ function RmpmCard({ rows, state, onMaterial, onPlant }: { rows: RpmRow[]; state:
               onChange={setType}
               options={[
                 { value: 'All' as const, label: 'All' },
-                { value: 'TPKG' as const, label: 'PM' },
-                { value: 'TRAW' as const, label: 'RM' },
+                { value: 'PM' as const, label: 'PM' },
+                { value: 'RM' as const, label: 'RM' },
               ]}
             />
           )}
@@ -510,7 +510,7 @@ const HELD_LABELS = ['Restricted', 'Quality Inspection', 'Blocked', 'GR Blocked'
 function RmpmDetails({ rows, onClose }: { rows: RpmRow[]; onClose: () => void }) {
   const [mode, setMode] = useState<'unit' | 'value'>('unit');
   const { shown, values, setValues, searchFields } = useListFilter<RpmRow>(rows, [
-    { key: 'type', label: 'Type', of: (r) => r.producttype, fixed: [{ value: 'TPKG', label: 'PM' }, { value: 'TRAW', label: 'RM' }] },
+    { key: 'type', label: 'Type', of: (r) => rmpmKind(r.producttype) ?? '', fixed: [{ value: 'PM', label: 'PM' }, { value: 'RM', label: 'RM' }] },
     { key: 'plant', label: 'Plant', of: (r) => r.plantname },
     { key: 'storage', label: 'Storage Location', of: (r) => r.storagelocationname },
     { key: 'material', label: 'Material', of: (r) => r.materialname },

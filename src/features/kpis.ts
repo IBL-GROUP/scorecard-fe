@@ -327,6 +327,15 @@ export function rmpmSummary(rows: RpmRow[]) {
 }
 
 /** OP-12: share of each stock state per plant (100% stacked). */
+/**
+ * PM or RM from SAP's product type. Each company has its own pair: TSCL TRAW / TPKG, HOTC HRAW /
+ * HPKG, NPPL NRAW / NPKG, Searle IV VRAW / VPKG; …RAW is raw material, …PKG packing material.
+ */
+export function rmpmKind(producttype: string | null | undefined): 'RM' | 'PM' | null {
+  const t = String(producttype ?? '').toUpperCase();
+  return t.endsWith('RAW') ? 'RM' : t.endsWith('PKG') ? 'PM' : null;
+}
+
 export function rmpmByPlant(rows: RpmRow[]) {
   const plants = [...new Set(rows.map((r) => r.plantname))].sort();
   return plants.map((p) => {
