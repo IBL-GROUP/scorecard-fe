@@ -1,6 +1,6 @@
 // The wall screen (?screen=1) of Supply Chain Pulse, as the user's design of
 // 15 Dec 2026: three headline tiles (sales to target, service level, order
-// fill), where the working capital sits, a class spotlight that turns every
+// fill), a class spotlight that turns every
 // 10 seconds, service level by class and where we can do better. Built only
 // from the dashboard's own components (KpiTile, ChartCard, ClassBadge;
 // service by class is the one horizontal chart, as the design); every figure comes from the same derive functions as the Pulse
@@ -16,7 +16,7 @@ import { clsColor } from '@/constants/classColors';
 import { helpFor, type HelpText } from '@/constants/help';
 import { RATED_CLASSES, type CategoryAccuracyRow, type SalesSummaryRow } from '@/api/types';
 import { rowsOf, type DashboardData } from '@/features/data';
-import { fulfilment, plan, production, service, status, stock } from '@/features/derive';
+import { fulfilment, plan, service, status, stock } from '@/features/derive';
 import { categoryCells, materialsBelow, salesSummary } from '@/features/kpis';
 import { kpiThresholds, rag, type Rag } from '@/features/kpiThresholds';
 import { full, pct1 } from '@/features/format';
@@ -51,14 +51,12 @@ export function SupplyScreen({ data }: { data: DashboardData }) {
   const p = plan(r, data.window);
   const sv = service(o);
   const f = fulfilment(o);
-  const pr = production(o);
   const s = stock(o);
   const loading = {
     sales: status(r, 'fam', 'daysgone').isLoading,
     svc: status(o, 'aboveBelow', 'serviceAll').isLoading,
     fill: status(o, 'dispatch').isLoading,
     cover: status(o, 'cover', 'coverTotal', 'bench').isLoading,
-    prod: status(o, 'wip', 'rpm').isLoading,
   };
   const T = kpiThresholds;
 
@@ -85,7 +83,6 @@ export function SupplyScreen({ data }: { data: DashboardData }) {
               progress={{ pct: sv.level ?? 0, color: inkOf(rag(sv.level, 'serviceLevel')), target: T.serviceLevel.green }}
             />
           </Grid>
-          <WorkingCapital fg={s.fgCost ?? 0} wip={pr.w.value} rmpm={pr.r.total} loading={loading.cover || loading.prod} />
           <Box flex="1 1 0" minH={0} display="grid" gridTemplateRows="minmax(0, 1fr)" gridTemplateColumns="minmax(0, 1fr)">
             <ClassSpotlight data={data} />
           </Box>
@@ -105,72 +102,6 @@ export function SupplyScreen({ data }: { data: DashboardData }) {
           <DoBetter inFull={materialsBelow(f.rows, IN_FULL_PCT)} cover={s.totalCd} target={s.wBm} excess={s.excess.value} loading={loading.fill || loading.cover} />
         </Flex>
     </Grid>
-  );
-}
-
-/**
- * Where the working capital sits, as the user's design: one thick bar split
- * into finished goods, in production and raw & pack material (each share
- * inside its part), then each amount in a KpiTile, all in a ChartCard.
- */
-function WorkingCapital({ fg, wip, rmpm, loading }: { fg: number; wip: number; rmpm: number; loading: boolean }) {
-  const total = fg + wip + rmpm;
-  const parts = [
-    { key: 'fg', label: 'Finished Goods', value: fg, color: colors.brand },
-    { key: 'wip', label: 'In Production', value: wip, color: colors.good },
-    { key: 'rmpm', label: 'Raw & Pack Material', value: rmpm, color: clsColor('C') },
-  ];
-  const share = (n: number) => (total > 0 ? (n / total) * 100 : 0);
-  return (
-    <ChartCard
-      title="Where Our Working Capital Sits"
-      help={helpFor('EX-07')}
-      isLoading={loading}
-      variant="rows"
-      headerRight={
-        <Text fontSize="13px" color={colors.mutedText} whiteSpace="nowrap">
-          Total{' '}
-          <Text as="span" fontWeight={700} color={colors.darkText} fontVariantNumeric="tabular-nums">
-            {fmt(total)}
-          </Text>
-        </Text>
-      }
-    >
-      <Flex h="64px" gap="3px" flexShrink={0}>
-        {parts.map((x) => {
-          const w = share(x.value);
-          if (w <= 0) return null;
-          // Every part draws its share and name the same size and place; each is
-          // wide enough for its name (a longer one is cut with …).
-          return (
-            <Flex
-              key={x.key}
-              flex={`${w} 1 0`}
-              minW="132px"
-              bg={x.color}
-              color="white"
-              borderRadius="4px"
-              direction="column"
-              justify="center"
-              px={4}
-              title={`${x.label}: ${fmt(x.value)}`}
-            >
-              <Text fontSize="24px" fontWeight={700} lineHeight="1.1" fontVariantNumeric="tabular-nums">
-                {Math.round(w)}%
-              </Text>
-              <Text fontSize="11px" opacity={0.9} truncate maxW="100%">
-                {x.label}
-              </Text>
-            </Flex>
-          );
-        })}
-      </Flex>
-      <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap={3} mt={3} flexShrink={0}>
-        {parts.map((x) => (
-          <KpiTile key={x.key} label={x.label} value={fmt(x.value)} valueSize="20px" />
-        ))}
-      </Grid>
-    </ChartCard>
   );
 }
 

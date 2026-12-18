@@ -81,6 +81,17 @@ const DailySalesTrackerIcon = ({ size = 16 }: IconProps) => (
   </svg>
 );
 
+/** Sales Performance (IBL HealthCare) - a gauge (as on its portal card). */
+const SalesPerformanceIcon = ({ size = 16 }: IconProps) => (
+  <svg {...svgProps(size)}>
+    <path d="M4 17a8 8 0 1 1 16 0" />
+    <path d="M12 17l4-5" />
+    <circle cx="12" cy="17" r="1.5" />
+    <path d="M6 13l1.2.7" />
+    <path d="M18 13l-1.2.7" />
+  </svg>
+);
+
 /** One Radar — a radar sweep (as on its portal card). */
 const RadarIcon = ({ size = 16 }: IconProps) => (
   <svg {...svgProps(size)}>
@@ -107,6 +118,7 @@ const ICONS_BY_RESOURCE: Record<string, (props: IconProps) => JSX.Element> = {
   MARKETING_ADVANCE_ACTIVITY: MarketingIcon,
   RD_STATUS: RdStatusIcon,
   DAILY_SALES_TRACKER: DailySalesTrackerIcon,
+  SALES_PERFORMANCE: SalesPerformanceIcon,
   BRICK_PULSE: RadarIcon,
   PROCUREMENT_PULSE: ProcurementIcon,
 };
@@ -119,6 +131,7 @@ const ACCENTS: Record<string, string> = {
   MARKETING_ADVANCE_ACTIVITY: '#6d28d9',
   RD_STATUS: '#be123c',
   DAILY_SALES_TRACKER: '#2A6E9E',
+  SALES_PERFORMANCE: '#a21caf',
   BRICK_PULSE: '#b45309',
   PROCUREMENT_PULSE: '#15803d',
 };
