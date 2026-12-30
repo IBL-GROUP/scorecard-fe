@@ -254,6 +254,25 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   // Month mode: the first month box clicked; a second click takes both and the months
   // between (Oct then Nov → 1 Oct – 30 Nov), a third starts again (30 Dec 2026).
   const [monthAnchor, setMonthAnchor] = useState<string | null>(null);
+  // The month box under the pointer: its would-be pick is previewed (tint + tooltip).
+  const [hoverMonth, setHoverMonth] = useState<string | null>(null);
+  /** What clicking a month box would pick, in the current Pick By. */
+  const monthPick = (m: string) => {
+    if (pickBy === 'qtr') {
+      const r = threeMonthsTo(m);
+      return { start: r.start, end: toDateEnd(r.end) };
+    }
+    if (pickBy === 'fy') {
+      const r = fiscalYear(m);
+      return { start: r.start, end: toDateEnd(r.end) };
+    }
+    if (pickBy === 'month' && monthAnchor && monthAnchor !== m) {
+      const [a, z] = monthAnchor < m ? [monthAnchor, m] : [m, monthAnchor];
+      return { start: a, end: toDateEnd(monthEnd(z)) };
+    }
+    return { start: m, end: minIso(monthEnd(m), todayIso()) };
+  };
+  const preview = hoverMonth ? monthPick(hoverMonth) : null;
   const [hover, setHover] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(selectedEndDate);
 
@@ -553,11 +572,17 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                   const disabled = monthEnd(m) < DATA_START;
                   // Every month of a quarter or year is shown as picked, not just its first.
                   const active = start && end && spanMonths(start, end) > 1 ? m >= monthOf(start) && m <= monthOf(end) : m === month;
+                  // In the range a click on the hovered box would pick, and not already picked.
+                  const inPreview = !active && !!preview && m >= monthOf(preview.start) && m <= monthOf(preview.end);
                   return (
                     <Box
                       as="button"
                       key={m}
-                      title={disabled ? `No sales data before ${DATA_START_LABEL}` : fmtMonth(m, 'long')}
+                      title={disabled ? `No sales data before ${DATA_START_LABEL}` : `Click to pick ${rangeLabel(monthPick(m).start, monthPick(m).end)}`}
+                      onMouseEnter={() => !disabled && setHoverMonth(m)}
+                      onMouseLeave={() => setHoverMonth((h) => (h === m ? null : h))}
+                      onFocus={() => !disabled && setHoverMonth(m)}
+                      onBlur={() => setHoverMonth((h) => (h === m ? null : h))}
                       onClick={() => {
                         if (disabled) return;
                         setMonth(m);
@@ -580,12 +605,12 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                       fontSize="13px"
                       fontWeight={active ? 600 : 500}
                       whiteSpace="nowrap"
-                      bg={active ? colors.brand : 'transparent'}
+                      bg={active ? colors.brand : inPreview ? `color-mix(in srgb, ${colors.brand} 14%, transparent)` : 'transparent'}
                       border="1px solid"
-                      borderColor={active ? colors.brand : disabled ? 'transparent' : colors.border}
+                      borderColor={active ? colors.brand : inPreview ? colors.brand : disabled ? 'transparent' : colors.border}
                       color={active ? colors.onBrand : disabled ? colors.borderStrong : colors.darkText}
                       cursor={disabled ? 'not-allowed' : 'pointer'}
-                      _hover={active || disabled ? undefined : { bg: colors.hoverBg }}
+                      _hover={active || disabled ? undefined : { bg: `color-mix(in srgb, ${colors.brand} 14%, transparent)` }}
                     >
                       {parse(m).toLocaleDateString('en-GB', { month: 'short' })} {m.slice(2, 4)}
                     </Box>
