@@ -48,6 +48,44 @@ const todayIso = () => iso(new Date());
 const minIso = (a: string, b: string) => (a < b ? a : b);
 const maxIso = (a: string, b: string) => (a > b ? a : b);
 
+// ─── Qtr and FY as Sales Pulse 2.0 picks them (30 Dec 2026) ──────────────────
+// Qtr: the clicked month and the two before it (Nov → Sep–Nov). FY: the
+// financial year, July to June. Whole months; quarters of the year: Q1 Jul–Sep,
+// Q2 Oct–Dec, Q3 Jan–Mar, Q4 Apr–Jun.
+const fyStartYear = (d: string) => (Number(d.slice(5, 7)) >= 7 ? Number(d.slice(0, 4)) : Number(d.slice(0, 4)) - 1);
+/** The financial year a day falls in: 1 Jul – 30 Jun. */
+export function fiscalYear(d: string) {
+  const y = fyStartYear(d);
+  return { start: `${y}-07-01`, end: `${y + 1}-06-30` };
+}
+/** The financial quarter a day falls in, the whole quarter. */
+function fiscalQuarter(d: string) {
+  const idx = Math.floor(((Number(d.slice(5, 7)) - 7 + 12) % 12) / 3);
+  const first = shiftMonth(`${fyStartYear(d)}-07-01`, idx * 3);
+  return { start: first, end: monthEnd(shiftMonth(first, 2)) };
+}
+/** Qtr: the clicked month and the two before it, whole months (Nov → 1 Sep – 30 Nov). */
+export function threeMonthsTo(d: string) {
+  const last = monthOf(d);
+  return { start: shiftMonth(last, -2), end: monthEnd(last) };
+}
+/** How many calendar months a range touches. */
+export const spanMonths = (start: string, end: string) =>
+  (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7)) + 1;
+/** "Q2 FY27" or "FY 2026-27" when the range is exactly one; otherwise null. */
+function fiscalName(start: string, end: string): string | null {
+  if (!start || !end) return null;
+  const fy = fiscalYear(start);
+  const yy = (y: number) => String(y).slice(2);
+  if (start === fy.start && end === fy.end) return `FY ${fyStartYear(start)}-${yy(fyStartYear(start) + 1)}`;
+  const q = fiscalQuarter(start);
+  if (start === q.start && end === q.end) {
+    const idx = Math.floor(((Number(start.slice(5, 7)) - 7 + 12) % 12) / 3);
+    return `Q${idx + 1} FY${yy(fyStartYear(start) + 1)}`;
+  }
+  return null;
+}
+
 export const fmtMonth = (month: string, style: 'long' | 'short' = 'short') =>
   parse(month).toLocaleDateString('en-GB', { month: style, year: 'numeric' });
 
@@ -66,6 +104,13 @@ export function monthTag(start: string, end: string) {
   const sameYear = start.slice(0, 4) === end.slice(0, 4);
   return `${tag(start, !sameYear)}–${tag(end, true)}`;
 }
+
+/** The period's name: "Q2 FY27", "FY 2026-27", or for any other three whole months "Sept–Nov '26". */
+export const periodName = (start: string, end: string): string | null =>
+  fiscalName(start, end) ??
+  (start && end && spanMonths(start, end) === 3 && start === monthOf(start) && end === monthEnd(monthOf(end))
+    ? monthTag(start, end)
+    : null);
 
 /** The same days one year earlier (29 Feb falls back to the 28th). */
 export function lastYearRange(start: string, end: string) {
@@ -107,7 +152,7 @@ const dayCount = (start: string, end: string) =>
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
-type PickBy = 'day' | 'week' | 'month' | 'qtr';
+type PickBy = 'day' | 'week' | 'month' | 'qtr' | 'fy';
 
 interface Preset {
   label: string;
@@ -144,12 +189,6 @@ const PRESETS: Preset[] = [
   { label: 'Year To Date', range: () => ({ start: `${todayIso().slice(0, 4)}-01-01`, end: todayIso() }) },
 ];
 
-/** The calendar quarter of a day: its first day and its last day. */
-const quarterOf = (d: string) => {
-  const t = parse(d);
-  const q0 = Math.floor(t.getMonth() / 3) * 3;
-  return { start: iso(new Date(t.getFullYear(), q0, 1)), end: iso(new Date(t.getFullYear(), q0 + 3, 0)) };
-};
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
@@ -191,7 +230,20 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   const [end, setEnd] = useState(selectedEndDate);
   const [compare, setCompare] = useState<CompareMode>(compareMode);
   const [ly, setLy] = useState(compareLy);
-  const [pickBy, setPickBy] = useState<PickBy>('day');
+  // Pick By follows what is applied each time the picker opens or resets (30 Dec
+  // 2026): a financial year → FY, three months → Qtr, a whole month or month to
+  // date → Month, any other range → Day. Before, it kept the last button clicked.
+  const pickByFor = (s: string, e: string): PickBy => {
+    if (!s || !e) return 'day';
+    if (spanMonths(s, e) > 1) {
+      const y = fiscalYear(s);
+      return s === y.start && e === y.end ? 'fy' : 'qtr';
+    }
+    const m = monthOf(s);
+    const wholeOrToDate = e === monthEnd(m) || e === minIso(monthEnd(m), todayIso()) || (!!dataAsOf && e === dataAsOf);
+    return s === m && wholeOrToDate ? 'month' : 'day';
+  };
+  const [pickBy, setPickBy] = useState<PickBy>(() => pickByFor(selectedStartDate, selectedEndDate));
   const [anchor, setAnchor] = useState<string | null>(null); // first click of a day range
   const [hover, setHover] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(selectedEndDate);
@@ -205,6 +257,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
     setAnchor(null);
     setHover(null);
     setFocusDay(selectedEndDate || selectedMonth);
+    setPickBy(pickByFor(selectedStartDate, selectedEndDate));
   };
   useEffect(reset, [selectedMonth, selectedStartDate, selectedEndDate, compareMode, compareLy]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -238,8 +291,12 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
     if (isDisabledDay(d)) return;
     if (pickBy === 'month') return applyRange(month, lastSelectable);
     if (pickBy === 'qtr') {
-      const q = quarterOf(d);
-      return applyRange(q.start, minIso(q.end, today));
+      const q = threeMonthsTo(d);
+      return applyRange(q.start, q.end);
+    }
+    if (pickBy === 'fy') {
+      const y = fiscalYear(d);
+      return applyRange(y.start, y.end);
     }
     if (pickBy === 'week') {
       const dow = (parse(d).getDay() + 6) % 7;
@@ -315,7 +372,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
     selectedStartDate === selectedMonth &&
     (selectedEndDate === minIso(monthEnd(selectedMonth), today) ||
       (!!dataAsOf && selectedEndDate === dataAsOf && dataAsOf.slice(0, 7) === selectedMonth.slice(0, 7)));
-  const buttonA = isFullMonthToDate ? fmtMonth(selectedMonth) : appliedLabel;
+  const buttonA = periodName(selectedStartDate, selectedEndDate) ?? (isFullMonthToDate ? fmtMonth(selectedMonth) : appliedLabel);
   const appliedLy = comparisonWindow({ start: selectedStartDate, end: selectedEndDate }, 'ly');
   const buttonB =
     [
@@ -441,20 +498,44 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                       { value: 'day' as const, label: 'Day' },
                       { value: 'week' as const, label: 'Week' },
                       { value: 'month' as const, label: 'Month' },
-                      { value: 'qtr' as const, label: 'Qtr', title: 'Click any day to take its quarter, to date' },
-                      { value: 'fy' as const, label: 'FY', disabled: true, title: 'Not available yet' },
+                      { value: 'qtr' as const, label: 'Qtr', title: 'Three months: the month you click and the two before it' },
+                      { value: 'fy' as const, label: 'FY', title: 'A financial year: July to June' },
                     ]}
                     value={pickBy}
-                    onChange={(v) => (v === 'day' || v === 'week' || v === 'month' || v === 'qtr') && setPickBy(v)}
+                    onChange={(v) => {
+                      setPickBy(v);
+                      // Qtr / FY take their period at once; back to Day / Week / Month
+                      // from one: one month again, its last (never past this month), to date.
+                      if (v === 'qtr') {
+                        const q = threeMonthsTo(end || month);
+                        applyRange(q.start, q.end);
+                      } else if (v === 'fy') {
+                        const y = fiscalYear(start || month);
+                        applyRange(y.start, y.end);
+                      } else if (start && end && spanMonths(start, end) > 1) {
+                        const last = minIso(monthOf(end), monthOf(today));
+                        applyRange(last, minIso(monthEnd(last), today));
+                      }
+                    }}
                   />
                 </HStack>
               </Flex>
 
+              {/* A quarter or year picked: say which, above the months it covers. */}
+              {periodName(start, end) && (
+                <HStack gap={2} mb={2} fontSize="13px">
+                  <Text fontWeight={700} color={colors.brand}>
+                    {periodName(start, end)}
+                  </Text>
+                  <Text color={colors.mutedText}>· {rangeLabel(start, end)}</Text>
+                </HStack>
+              )}
               {/* Month strip: the last twelve months, two rows of six */}
               <Grid templateColumns="repeat(6, 1fr)" gap="6px" mb={5}>
                 {recent.map((m) => {
                   const disabled = monthEnd(m) < DATA_START;
-                  const active = m === month;
+                  // Every month of a quarter or year is shown as picked, not just its first.
+                  const active = start && end && spanMonths(start, end) > 1 ? m >= monthOf(start) && m <= monthOf(end) : m === month;
                   return (
                     <Box
                       as="button"
@@ -465,7 +546,10 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                         setMonth(m);
                         setAnchor(null);
                         setFocusDay(m);
-                        if (pickBy === 'month' || monthOf(start) !== m) {
+                        if (pickBy === 'qtr' || pickBy === 'fy') {
+                          const r = pickBy === 'qtr' ? threeMonthsTo(m) : fiscalYear(m);
+                          applyRange(r.start, r.end);
+                        } else if (pickBy === 'month' || monthOf(start) !== m) {
                           applyRange(m, minIso(monthEnd(m), today));
                         }
                       }}
@@ -615,8 +699,10 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                       : pickBy === 'week'
                         ? 'Click any day to take its week (Mon–Sun, kept inside the month).'
                         : pickBy === 'qtr'
-                          ? 'Click any day to take its quarter, up to today.'
-                          : 'Click any day to take the whole month.'}
+                          ? 'Click a month or day to take it and the two months before it.'
+                          : pickBy === 'fy'
+                            ? 'Click a month or day to take its financial year (July to June).'
+                            : 'Click any day to take the whole month.'}
                   {dataDays && dataDays.size > 0 && (
                     <>
                       {' '}
