@@ -179,14 +179,10 @@ const PRESETS: Preset[] = [
       return { start: m, end: monthEnd(m) };
     },
   },
-  {
-    label: 'Quarter To Date',
-    range: () => {
-      const t = parse(todayIso());
-      return { start: iso(new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3, 1)), end: todayIso() };
-    },
-  },
-  { label: 'Year To Date', range: () => ({ start: `${todayIso().slice(0, 4)}-01-01`, end: todayIso() }) },
+  // Financial quarter and year, as Qtr and FY (30 Dec 2026): Year To Date runs
+  // from 1 July, not 1 January.
+  { label: 'Quarter To Date', range: () => ({ start: fiscalQuarter(todayIso()).start, end: todayIso() }) },
+  { label: 'Year To Date', range: () => ({ start: fiscalYear(todayIso()).start, end: todayIso() }) },
 ];
 
 
@@ -233,11 +229,18 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   // Pick By follows what is applied each time the picker opens or resets (30 Dec
   // 2026): a financial year → FY, three months → Qtr, a whole month or month to
   // date → Month, any other range → Day. Before, it kept the last button clicked.
+  // A period still running ends on the last day with data (else today).
+  const toDateEnd = (periodEnd: string) => minIso(periodEnd, dataAsOf && dataAsOf < todayIso() ? dataAsOf : todayIso());
   const pickByFor = (s: string, e: string): PickBy => {
     if (!s || !e) return 'day';
     if (spanMonths(s, e) > 1) {
       const y = fiscalYear(s);
-      return s === y.start && e === y.end ? 'fy' : 'qtr';
+      if (s === y.start && (e === y.end || e === toDateEnd(y.end))) return 'fy';
+      const q = fiscalQuarter(s);
+      if (s === q.start && e === toDateEnd(q.end)) return 'qtr';
+      // Qtr for exactly three whole months; any other span (two months, …) is a range of days.
+      const three = threeMonthsTo(e);
+      return s === three.start && e === three.end ? 'qtr' : 'day';
     }
     const m = monthOf(s);
     const wholeOrToDate = e === monthEnd(m) || e === minIso(monthEnd(m), todayIso()) || (!!dataAsOf && e === dataAsOf);
@@ -354,7 +357,9 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   // "Month to date" stops at the last day with sales, so A and B stay like for like.
   const rangeOf = (p: Preset) => {
     const r = p.range();
-    if (p.label === 'Month To Date' && dataAsOf && dataAsOf.slice(0, 7) === r.start.slice(0, 7) && dataAsOf < r.end) {
+    // Month / Quarter / Year To Date stop at the last day with data, so they
+    // compare like for like as the month fills.
+    if (p.label.endsWith('To Date') && dataAsOf && dataAsOf >= r.start && dataAsOf < r.end) {
       return { start: r.start, end: dataAsOf };
     }
     return r;
@@ -456,7 +461,11 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                     as="button"
                     key={p.label}
                     title={st.reason || rangeLabel(r.start, r.end)}
-                    onClick={() => !st.disabled && applyRange(r.start, r.end)}
+                    onClick={() => {
+                      if (st.disabled) return;
+                      applyRange(r.start, r.end);
+                      setPickBy(pickByFor(r.start, r.end));
+                    }}
                     display="flex"
                     alignItems="center"
                     justifyContent="space-between"
@@ -506,12 +515,12 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                       setPickBy(v);
                       // Qtr / FY take their period at once; back to Day / Week / Month
                       // from one: one month again, its last (never past this month), to date.
-                      if (v === 'qtr') {
-                        const q = threeMonthsTo(end || month);
-                        applyRange(q.start, q.end);
-                      } else if (v === 'fy') {
-                        const y = fiscalYear(start || month);
-                        applyRange(y.start, y.end);
+                      // Month / Qtr / FY select (and tick) Month / Quarter / Year To Date.
+                      const toDate = v === 'month' ? 'Month To Date' : v === 'qtr' ? 'Quarter To Date' : v === 'fy' ? 'Year To Date' : null;
+                      const preset = toDate ? PRESETS.find((p) => p.label === toDate) : undefined;
+                      if (preset) {
+                        const r = rangeOf(preset);
+                        applyRange(r.start, r.end);
                       } else if (start && end && spanMonths(start, end) > 1) {
                         const last = minIso(monthOf(end), monthOf(today));
                         applyRange(last, minIso(monthEnd(last), today));
