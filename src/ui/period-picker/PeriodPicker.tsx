@@ -240,7 +240,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
       if (s === q.start && e === toDateEnd(q.end)) return 'qtr';
       // Qtr for exactly three whole months; any other span (two months, …) is a range of days.
       const three = threeMonthsTo(e);
-      return s === three.start && e === three.end ? 'qtr' : 'day';
+      return s === three.start && (e === three.end || e === toDateEnd(three.end)) ? 'qtr' : 'day';
     }
     const m = monthOf(s);
     const wholeOrToDate = e === monthEnd(m) || e === minIso(monthEnd(m), todayIso()) || (!!dataAsOf && e === dataAsOf);
@@ -293,13 +293,14 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   const pickDay = (d: string) => {
     if (isDisabledDay(d)) return;
     if (pickBy === 'month') return applyRange(month, lastSelectable);
+    // A quarter or year still running stops at the last day with data (as the To Date picks).
     if (pickBy === 'qtr') {
       const q = threeMonthsTo(d);
-      return applyRange(q.start, q.end);
+      return applyRange(q.start, toDateEnd(q.end));
     }
     if (pickBy === 'fy') {
       const y = fiscalYear(d);
-      return applyRange(y.start, y.end);
+      return applyRange(y.start, toDateEnd(y.end));
     }
     if (pickBy === 'week') {
       const dow = (parse(d).getDay() + 6) % 7;
@@ -557,7 +558,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                         setFocusDay(m);
                         if (pickBy === 'qtr' || pickBy === 'fy') {
                           const r = pickBy === 'qtr' ? threeMonthsTo(m) : fiscalYear(m);
-                          applyRange(r.start, r.end);
+                          applyRange(r.start, toDateEnd(r.end));
                         } else if (pickBy === 'month' || monthOf(start) !== m) {
                           applyRange(m, minIso(monthEnd(m), today));
                         }
