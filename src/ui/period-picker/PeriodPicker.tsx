@@ -240,7 +240,10 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
       if (s === q.start && e === toDateEnd(q.end)) return 'qtr';
       // Qtr for exactly three whole months; any other span (two months, …) is a range of days.
       const three = threeMonthsTo(e);
-      return s === three.start && (e === three.end || e === toDateEnd(three.end)) ? 'qtr' : 'day';
+      if (s === three.start && (e === three.end || e === toDateEnd(three.end))) return 'qtr';
+      // Several whole months (Oct–Nov): picked as months.
+      const lastMonth = monthOf(e);
+      return s === monthOf(s) && (e === monthEnd(lastMonth) || e === toDateEnd(monthEnd(lastMonth))) ? 'month' : 'day';
     }
     const m = monthOf(s);
     const wholeOrToDate = e === monthEnd(m) || e === minIso(monthEnd(m), todayIso()) || (!!dataAsOf && e === dataAsOf);
@@ -248,6 +251,9 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
   };
   const [pickBy, setPickBy] = useState<PickBy>(() => pickByFor(selectedStartDate, selectedEndDate));
   const [anchor, setAnchor] = useState<string | null>(null); // first click of a day range
+  // Month mode: the first month box clicked; a second click takes both and the months
+  // between (Oct then Nov → 1 Oct – 30 Nov), a third starts again (30 Dec 2026).
+  const [monthAnchor, setMonthAnchor] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(selectedEndDate);
 
@@ -260,6 +266,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
     setAnchor(null);
     setHover(null);
     setFocusDay(selectedEndDate || selectedMonth);
+    setMonthAnchor(null);
     setPickBy(pickByFor(selectedStartDate, selectedEndDate));
   };
   useEffect(reset, [selectedMonth, selectedStartDate, selectedEndDate, compareMode, compareLy]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -559,8 +566,13 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                         if (pickBy === 'qtr' || pickBy === 'fy') {
                           const r = pickBy === 'qtr' ? threeMonthsTo(m) : fiscalYear(m);
                           applyRange(r.start, toDateEnd(r.end));
+                        } else if (pickBy === 'month' && monthAnchor && monthAnchor !== m) {
+                          const [a, b] = monthAnchor < m ? [monthAnchor, m] : [m, monthAnchor];
+                          applyRange(a, toDateEnd(monthEnd(b)));
+                          setMonthAnchor(null);
                         } else if (pickBy === 'month' || monthOf(start) !== m) {
                           applyRange(m, minIso(monthEnd(m), today));
+                          setMonthAnchor(pickBy === 'month' ? m : null);
                         }
                       }}
                       h="32px"
@@ -712,7 +724,7 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                           ? 'Click a month or day to take it and the two months before it.'
                           : pickBy === 'fy'
                             ? 'Click a month or day to take its financial year (July to June).'
-                            : 'Click any day to take the whole month.'}
+                            : 'Click a month, then another to take every month between them; click any day for its whole month.'}
                   {dataDays && dataDays.size > 0 && (
                     <>
                       {' '}
