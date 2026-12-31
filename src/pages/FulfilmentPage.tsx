@@ -7,7 +7,8 @@
 // Every figure here follows the dates only: these sources have no division, class or branch.
 
 import { Box, Flex, Grid, Text } from '@chakra-ui/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PlantViewSection, setPlantViewOpen, usePlantViewOpen } from '@/ui/plant-view/PlantView';
 import { ChartCard } from '@/ui/chart-card';
 import { RowBars } from '@/ui/row-bars';
 import { Segmented } from '@/ui/segmented';
@@ -47,6 +48,9 @@ export function FulfilmentPage({ data }: { data: DashboardData }) {
   const d = data.tabs.fulfilment;
   const detail = useDetail();
   const fit = useFitScreen();
+  const plantView = usePlantViewOpen();
+  // Leaving the tab puts the three tables back for the next visit.
+  useEffect(() => () => setPlantViewOpen(false), []);
   const cmpLabel = compareText(data.cmpWindow);
 
   const f = fulfilment(d);
@@ -108,12 +112,19 @@ export function FulfilmentPage({ data }: { data: DashboardData }) {
   return (
     <Flex direction="column" gap={3} h={fit ? '100%' : undefined} minH={0}>
       {highlights}
-      {/* 1.0's three tables side by side, in its proportions (10 · 8 · 9 of 27). */}
+      {/* Plant View (the button beside the period picker): in the place of the three tables, the tiles stay above. */}
+      {plantView ? (
+        <Flex direction="column" flex={1} minH={fit ? 0 : '560px'}>
+          <PlantViewSection />
+        </Flex>
+      ) : (
+      /* 1.0's three tables side by side, in its proportions (10 · 8 · 9 of 27). */
       <Grid templateColumns={{ base: '1fr', lg: 'minmax(0, 10fr) minmax(0, 8fr) minmax(0, 9fr)' }} gap={3} flex={1} minH={fit ? 0 : '560px'}>
         <DispatchCard data={data} state={sDispatch} onMaterial={(m) => detail.open({ kind: 'material', material: m })} onChannel={(c) => detail.open({ kind: 'channel', channel: c })} />
         <WipCard rows={p.wip} state={sWip} hasDispatch={(m) => dispatched.has(m)} onMaterial={(m) => detail.open({ kind: 'material', material: m })} onPlant={(pl) => detail.open({ kind: 'wipPlant', plant: pl })} />
         <RmpmCard rows={p.rpm} state={sRpm} onMaterial={(m, plant) => detail.open({ kind: 'rmpm', material: m, plant })} onPlant={(pl) => detail.open({ kind: 'rmpmPlant', plant: pl })} />
       </Grid>
+      )}
     </Flex>
   );
 }

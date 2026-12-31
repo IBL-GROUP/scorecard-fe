@@ -13,6 +13,7 @@ import { TABS, type TabKey } from '@/features/tabs';
 import { rangeLabel } from '@/features/period';
 import { supplyChainAnalysis } from '@/pages/PulsePage';
 import { PeriodControl } from './PeriodControl';
+import { PlantViewButton } from '@/ui/plant-view/PlantView';
 import { AnalyzeOverlay } from '@/ui/analyze';
 import { ClassLegend, useClassSkuCounts } from '@/ui/class-badge';
 import { Segmented } from '@/ui/segmented';
@@ -217,6 +218,7 @@ export function FilterBar({ data, tab }: { data: DashboardData; tab: TabKey }) {
       </Flex>
       <Flex align="center" gap={3} flexShrink={0} ml="auto">
         {VIEW_TABS[tab] && <ViewSwitch tab={tab} />}
+        {tab === 'fulfilment' && <PlantViewButton />}
         <PeriodControl />
       </Flex>
     </Flex>
