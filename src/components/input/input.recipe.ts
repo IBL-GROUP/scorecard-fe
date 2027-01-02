@@ -66,18 +66,18 @@ export const inputRecipe = defineRecipe({
                 },
                 _focus: {
                     borderColor: "primary.500",
-                    boxShadow: "0 0 0 1px var(--chakra-colors-primary-500)",
+                    boxShadow: "none",
                     _dark: {
                         borderColor: "primary.400",
-                        boxShadow: "0 0 0 1px var(--chakra-colors-primary-400)",
+                        boxShadow: "none",
                     },
                 },
                 _focusVisible: {
                     borderColor: "primary.500",
-                    boxShadow: "0 0 0 1px var(--chakra-colors-primary-500)",
+                    boxShadow: "none",
                     _dark: {
                         borderColor: "primary.400",
-                        boxShadow: "0 0 0 1px var(--chakra-colors-primary-400)",
+                        boxShadow: "none",
                     },
                 },
             },

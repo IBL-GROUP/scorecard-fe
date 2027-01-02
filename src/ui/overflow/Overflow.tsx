@@ -150,7 +150,6 @@ export function MoreMenu({
         color={colors.darkText}
         cursor="pointer"
         _hover={{ bg: colors.border }}
-        _focusVisible={{ outline: `2px solid ${colors.brand}`, outlineOffset: '1px' }}
       >
         <FiChevronDown size={15} />
       </Box>

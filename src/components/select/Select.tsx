@@ -42,14 +42,16 @@ const selectStyles: StylesConfig<SelectOption, false> = {
     ...base,
     fontSize: '14px',
     fontWeight: 500,
-    backgroundColor: state.isSelected ? colors.selectActive : colors.cardBg,
-    color: state.isSelected ? colors.onBrand : colors.bodyText,
+    // The option under the mouse or the arrow keys (isFocused) is clearly marked.
+    backgroundColor: state.isSelected ? colors.selectActive : state.isFocused ? colors.brandSoft : colors.cardBg,
+    color: state.isSelected ? colors.onBrand : state.isFocused ? colors.brand : colors.bodyText,
+    cursor: 'pointer',
     '&:hover': {
-      backgroundColor: state.isSelected
-        ? colors.selectActive
-        : colors.selectOptionHover,
+      backgroundColor: state.isSelected ? colors.selectActive : colors.brandSoft,
     },
   }),
+  // A menu portalled to <body> (menuPortalTarget) floats above panels and dialogs.
+  menuPortal: (base) => ({ ...base, zIndex: 2000 }),
   menu: (base) => ({
     ...base,
     borderRadius: '8px',

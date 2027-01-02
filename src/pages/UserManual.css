@@ -255,8 +255,6 @@
   color: var(--ink);
 }
 .manual-search input:focus {
-  outline: 2px solid var(--navy);
-  outline-offset: 1px;
 }
 .manual-search p {
   font-size: 12px;

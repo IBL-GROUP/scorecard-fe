@@ -449,7 +449,7 @@ function ServiceGrid({ m }: { m: Model }) {
                     minH={0}
                     overflow="hidden"
                     cursor={opens ? 'pointer' : 'default'}
-                    _hover={opens ? { outline: `2px solid ${colors.brand}`, outlineOffset: '1px' } : undefined}
+                    _hover={opens ? { } : undefined}
                   >
                     <Text fontSize="13px" fontWeight={700} fontVariantNumeric="tabular-nums" whiteSpace="nowrap">
                       {v == null ? '—' : `${v.toFixed(1).replace(/[.]0$/, '')}%`}

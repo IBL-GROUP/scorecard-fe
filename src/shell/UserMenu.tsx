@@ -117,7 +117,7 @@ export function UserMenu() {
           css={{
             '&[aria-expanded=true], &[aria-expanded=true]:hover': {
               animation: 'none',
-              boxShadow: '0 0 0 3px rgba(59, 130, 246, 0.3)',
+              boxShadow: 'none',
             },
           }}
         >

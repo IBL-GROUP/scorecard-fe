@@ -69,7 +69,7 @@ export function Segmented<T extends string>({
         borderBottomRightRadius={last ? '4px' : 0}
         transition="background .12s"
         _hover={active || opt.disabled ? undefined : { bg: colors.border }}
-        _focusVisible={{ outline: `2px solid ${colors.brand}`, outlineOffset: '1px', zIndex: 1 }}
+        _focusVisible={{ zIndex: 1 }}
       >
         {opt.label}
       </Box>

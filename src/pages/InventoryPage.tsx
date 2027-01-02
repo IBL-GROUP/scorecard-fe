@@ -13,6 +13,7 @@ import { Box, Button, Flex, Grid, Input, Text } from '@chakra-ui/react';
 import { Fragment, useMemo, useState } from 'react';
 import { FiChevronDown, FiChevronRight, FiDownload } from 'react-icons/fi';
 import * as XLSX from 'xlsx';
+import { reportHere } from '@/components/tokens/tokens';
 import { ChartCard } from '@/ui/chart-card';
 import { useCardLegend, type LegendItem } from '@/ui/chart-card/legend';
 import { BarChart, LineChart } from '@/ui/charts';
@@ -354,6 +355,7 @@ function InventoryDaysCard({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Inventory Days');
     XLSX.writeFile(wb, 'Inventory Days.xlsx');
+    reportHere('export', 'Inventory Days');
   };
   const n = INV_BRANCHES.length;
   const avg = (vals: number[]) => vals.reduce((t, v) => t + v, 0) / n;

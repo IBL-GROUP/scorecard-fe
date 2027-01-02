@@ -44,6 +44,14 @@ ENV VITE_AUTH_PORTAL_URL=${VITE_AUTH_PORTAL_URL}
 ARG VITE_AUTH_API_URL=https://dev-login.onethunder.iblgrp.com/api
 ENV VITE_AUTH_API_URL=${VITE_AUTH_API_URL}
 
+# Raise a ticket -> OneThunder Admin backend; IBL Tokens -> token service.
+# HTTPS names (the dashboard page is HTTPS, so a plain http:// address is blocked).
+ARG VITE_TICKETS_API_URL=https://dev-tickets.onethunder.iblgrp.com/api
+ENV VITE_TICKETS_API_URL=${VITE_TICKETS_API_URL}
+
+ARG VITE_TOKENS_API_URL=https://dev-tokens.onethunder.iblgrp.com/api
+ENV VITE_TOKENS_API_URL=${VITE_TOKENS_API_URL}
+
 # Build the application
 RUN npm run build
 

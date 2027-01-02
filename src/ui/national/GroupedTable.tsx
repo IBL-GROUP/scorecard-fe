@@ -5,6 +5,7 @@ import { Box, Button, Flex, HStack, Input, Skeleton, Text } from '@chakra-ui/rea
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FiChevronDown, FiChevronRight, FiDownload } from 'react-icons/fi';
 import * as XLSX from 'xlsx';
+import { reportHere } from '@/components/tokens/tokens';
 import { Segmented } from '@/ui/segmented';
 import { colors } from '@/constants/theme';
 import { SortHeader } from '@/ui/table';
@@ -499,6 +500,7 @@ export function GroupedTable<R>({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, exportName.slice(0, 31));
     XLSX.writeFile(wb, `${exportName}.xlsx`);
+    reportHere('export', exportName);
   };
 
   // Half the width for the name; the figures share the other half. Wide

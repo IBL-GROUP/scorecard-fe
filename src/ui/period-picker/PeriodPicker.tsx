@@ -715,10 +715,9 @@ export function PeriodPicker({ value, onApply, compareEnabled = true, hideCompar
                       bg={isEdge ? colors.brand : inRange ? colors.brandSoft : 'transparent'}
                       borderRadius={isEdge ? '6px' : inRange ? 0 : '6px'}
                       outline={isToday && !isEdge ? `1px solid ${colors.borderStrong}` : undefined}
-                      outlineOffset="-3px"
                       cursor={disabled ? 'not-allowed' : 'pointer'}
                       _hover={disabled || isEdge ? undefined : { bg: inRange ? colors.border : colors.hoverBg }}
-                      _focusVisible={{ boxShadow: `0 0 0 2px ${colors.accent}`, zIndex: 1 }}
+                      _focusVisible={{ boxShadow: `none`, zIndex: 1 }}
                     >
                       {Number(d.slice(8, 10))}
                       {hasData && (

@@ -211,12 +211,12 @@ const multiSelectStyles: StylesConfig<SelectOption, true> = {
     ...base,
     fontSize: '14px',
     fontWeight: 500,
-    backgroundColor: state.isSelected ? colors.brandSoft : colors.cardBg,
-    color: state.isSelected ? colors.selectActive : colors.bodyText,
+    // The option under the mouse or the arrow keys (isFocused) is clearly marked.
+    backgroundColor: state.isSelected || state.isFocused ? colors.brandSoft : colors.cardBg,
+    color: state.isSelected || state.isFocused ? colors.selectActive : colors.bodyText,
+    cursor: 'pointer',
     '&:hover': {
-      backgroundColor: state.isSelected
-        ? colors.brandSoft
-        : colors.selectOptionHover,
+      backgroundColor: colors.brandSoft,
     },
   }),
   multiValue: (base) => ({
@@ -239,6 +239,8 @@ const multiSelectStyles: StylesConfig<SelectOption, true> = {
       color: colors.selectActive,
     },
   }),
+  // A menu portalled to <body> (menuPortalTarget) floats above panels and dialogs.
+  menuPortal: (base) => ({ ...base, zIndex: 2000 }),
   menu: (base) => ({
     ...base,
     borderRadius: '6px',

@@ -77,6 +77,6 @@ export function scrollToKpi(id: string) {
   const el = document.querySelector(`[data-kpi~="${id}"]`);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    (el as HTMLElement).animate?.([{ boxShadow: '0 0 0 3px var(--sp-brand)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
+    (el as HTMLElement).animate?.([{ boxShadow: 'none' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
   }
 }

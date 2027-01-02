@@ -16,6 +16,7 @@ import { rag } from '@/features/kpiThresholds';
 import { TABS, type TabKey } from '@/features/tabs';
 import { useColorMode } from '@/theme/color-mode';
 import { UserMenu } from './UserMenu';
+import { TokenPill } from '@/components/tokens/TokenPill';
 
 type Tab = (typeof TABS)[number];
 
@@ -92,7 +93,6 @@ const tabPill = (active: boolean) =>
     flexShrink: 0,
     cursor: 'pointer',
     _hover: active ? undefined : { color: colors.darkText },
-    _focusVisible: { outline: `2px solid ${colors.brand}`, outlineOffset: '1px' },
   }) as const;
 
 /** One icon pill per view; those that do not fit go behind "More" (Sales Pulse MainTabs). */
@@ -228,6 +228,7 @@ export function AppHeader({
           </Text>
         </Box>
         {methodsOpen && <MethodsOverlay tabs={tabs.map((t) => t.key)} onClose={() => setMethodsOpen(false)} />}
+        <TokenPill />
         <ThemeToggle />
         <UserMenu />
       </Flex>

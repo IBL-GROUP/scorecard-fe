@@ -568,7 +568,6 @@ export function SearchBar({
           bg={menuOpen ? colors.brandSoft : 'transparent'}
           cursor="pointer"
           _hover={{ bg: colors.brandSoft }}
-          _focusVisible={{ outline: `2px solid ${colors.brand}`, outlineOffset: '-2px' }}
           borderTopRightRadius="3px"
           borderBottomRightRadius="3px"
         >

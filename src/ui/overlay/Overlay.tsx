@@ -194,7 +194,7 @@ export function InfoTip({ text, help, size = 15 }: { text?: ReactNode; help?: He
       onClick={toggle}
       onKeyDown={(e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && toggle(e)}
       _hover={{ color: colors.brand }}
-      _focusVisible={{ outline: `2px solid ${colors.brand}`, borderRadius: '50%' }}
+      _focusVisible={{ borderRadius: '50%' }}
     >
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.4" />

@@ -221,7 +221,7 @@ const cardCss = `.sp-card{--acc:${v('acc1')}}${[2, 3, 4, 5, 6].map((n) => `.sp-c
 html.dark .sp-tint{background:linear-gradient(135deg,color-mix(in srgb,var(--acc,${v('brand')}) 15%,${v('cardBg')}) 0%,${v('cardBg')} 70%)}`;
 
 // Focus: nothing after a mouse click; a thin Cobalt ring when moving by keyboard.
-const focusCss = `*:focus:not(:focus-visible),input:focus,textarea:focus,select:focus,[aria-haspopup]:focus{outline:none!important}:focus-visible:not(input,textarea,select,[aria-haspopup]){outline:2px solid ${v('brand')}!important;outline-offset:2px}`;
+const focusCss = `*:focus:not(:focus-visible),input:focus,textarea:focus,select:focus,[aria-haspopup]:focus{outline:none!important}:focus-visible:not(input,textarea,select,[aria-haspopup]){outline:none!important}`;
 
 // One scrollbar everywhere (lists, menus, sheets, tables), as the e-detailing
 // admin: slim, rounded, no arrows, brand while dragged (user, 4 Dec 2026).

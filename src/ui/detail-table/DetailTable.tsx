@@ -6,6 +6,7 @@ import { Box, Button, Flex, Input, Text } from '@chakra-ui/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { FiDownload } from 'react-icons/fi';
 import * as XLSX from 'xlsx';
+import { reportHere } from '@/components/tokens/tokens';
 import { colors } from '@/constants/theme';
 import { SortHeader } from '@/ui/table';
 import { isOthersName, sortRows, useTableSort } from '@/features/table/useTableSort';
@@ -71,6 +72,7 @@ export function DetailTable<R>({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, exportName.slice(0, 31));
     XLSX.writeFile(wb, `${exportName}.xlsx`);
+    reportHere('export', exportName);
   };
 
   const th = { position: 'sticky' as const, top: 0, zIndex: 2, bg: colors.pageBg, px: 3, py: '8px', fontSize: '13px', fontWeight: 700, color: colors.darkText, borderBottom: '1px solid', borderColor: colors.border, whiteSpace: 'nowrap' as const };

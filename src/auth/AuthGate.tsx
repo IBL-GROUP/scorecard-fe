@@ -17,6 +17,7 @@ import { hasValidSession, joinPortalPath, redeemTicketFromUrl, redirectToPortal,
 import { SCREEN_MODE } from '@/features/screen/screenMode';
 import { usePermissions } from '@/api/permissions';
 import { startUsageTracking } from '@/features/usage';
+import { startTokens } from '@/components/tokens/tokens';
 
 function Centre({ children }: { children: ReactNode }) {
   return (
@@ -50,6 +51,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (state !== 'allowed') return;
     // A wall screen (?screen=1) runs all day, so it is not counted as anyone's usage.
     const stop = SCREEN_MODE ? () => undefined : startUsageTracking();
+    // IBL Tokens: the log-in and the balance for the header (not on the wall screen).
+    if (!SCREEN_MODE) startTokens();
     // The token can expire while the tab is open: bounce instead of firing 401s.
     // The wall screen instead renews its token in the token's last 6 hours, so
     // it stays signed in for as long as the account stays active.

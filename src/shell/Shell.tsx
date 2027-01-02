@@ -19,6 +19,9 @@ import { setUsageTab } from '@/features/usage';
 import { DetailLayer } from '@/components/detail/DetailSheets';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { notify, NotifyHost } from '@/components/notify';
+import { RaiseTicket } from '@/components/ticket/RaiseTicket';
+import { useReportChange, useReportDrill, useReportTab } from '@/components/tokens/tokens';
+import { titleOf } from '@/features/detail';
 import { PulsePage } from '@/pages/PulsePage';
 import { SummaryPage } from '@/pages/SummaryPage';
 import { InventoryPage } from '@/pages/InventoryPage';
@@ -75,6 +78,19 @@ export function Shell() {
   useEffect(() => {
     if (shownTab) setUsageTab(TABS.find((x) => x.key === shownTab)!.label);
   }, [shownTab]);
+
+  // IBL Tokens: the tab opened, filters, period and drill-downs, under the section the person holds.
+  const shownDef = TABS.find((x) => x.key === shownTab);
+  const section = SCREEN_MODE ? null : shownDef?.anyOf.find((s) => st.can(s));
+  const filterText = Object.entries(st.filters)
+    .filter(([, values]) => values.length)
+    .map(([key, values]) => `${key}: ${values.join(', ')}`)
+    .join(' · ');
+  useReportTab(section, shownDef?.label);
+  useReportChange('filter', section, filterText, filterText || 'Filters cleared');
+  useReportChange('filter', section, `${st.window.start}|${st.window.end}|${st.compare}`, `${st.window.start} to ${st.window.end} · compare: ${st.compare}`);
+  const topSheet = detail.stack[detail.stack.length - 1];
+  useReportDrill(section, detail.stack.length, topSheet ? titleOf(topSheet) : undefined);
 
   if (!visibleTabs.length)
     // Holds a permission on the dashboard, but none of the four sections.
@@ -134,6 +150,22 @@ export function Shell() {
       </Box>
       <DetailLayer data={data} />
       <NotifyHost />
+      <RaiseTicket
+        dashboard="Supply Chain Pulse"
+        tabs={TABS.map((x) => x.label)}
+        currentTab={TABS.find((x) => x.key === activeTab)?.label}
+        getContext={() => ({
+          period: [
+            `Tab: ${TABS.find((x) => x.key === activeTab)?.label ?? activeTab}`,
+            `${st.window.start} to ${st.window.end} (${st.preset})`,
+            `compare: ${st.compare}`,
+          ].join(' · '),
+          filters: Object.entries(st.filters)
+            .filter(([, values]) => values.length)
+            .map(([key, values]) => `${key}: ${values.join(', ')}`)
+            .join(' · '),
+        })}
+      />
     </Box>
   );
 }
